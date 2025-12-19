@@ -8,6 +8,7 @@ let isAdminLoggedIn = false;
 let products = [];
 let uploadedImages = [];
 let adminProducts = [];
+let allUsers = []; // قائمة جميع المستخدمين
 
 // ========== Initialize on Load ==========
 window.addEventListener('DOMContentLoaded', async function() {
@@ -297,6 +298,328 @@ function getSampleProducts() {
             source: 'sample'
         }
     ];
+}
+
+// ========== إدارة المستخدمين ==========
+
+// تحميل جميع المستخدمين
+async function loadAllUsers() {
+    try {
+        showNotification('🔄 جاري تحميل المستخدمين...', 'info');
+        
+        // جلب المستخدمين من localStorage أولاً
+        const savedUsers = localStorage.getItem('webaidea_users');
+        if (savedUsers) {
+            allUsers = JSON.parse(savedUsers);
+        }
+        
+        // إضافة المستخدمين الحاليين من المنتجات
+        const merchants = [...new Set(adminProducts.map(p => p.merchant_id))].filter(m => m);
+        
+        merchants.forEach(merchantEmail => {
+            if (!allUsers.some(u => u.email === merchantEmail)) {
+                allUsers.push({
+                    name: merchantEmail.split('@')[0],
+                    email: merchantEmail,
+                    type: 'merchant',
+                    joinedDate: new Date().toISOString(),
+                    productCount: adminProducts.filter(p => p.merchant_id === merchantEmail).length,
+                    status: 'نشط'
+                });
+            }
+        });
+        
+        // إضافة المستخدم الحالي إذا كان موجوداً
+        if (currentUser && !allUsers.some(u => u.email === currentUser.email)) {
+            allUsers.push({
+                name: currentUser.name,
+                email: currentUser.email,
+                type: currentUser.type,
+                joinedDate: new Date().toISOString(),
+                productCount: 0,
+                status: 'نشط'
+            });
+        }
+        
+        // حفظ المستخدمين
+        localStorage.setItem('webaidea_users', JSON.stringify(allUsers));
+        
+        // عرض المستخدمين
+        displayUsersTable();
+        
+        showNotification(`✅ تم تحميل ${allUsers.length} مستخدم`, 'success');
+        
+    } catch (error) {
+        console.error('❌ خطأ في تحميل المستخدمين:', error);
+        showNotification('❌ فشل تحميل المستخدمين', 'error');
+    }
+}
+
+// عرض جدول المستخدمين
+function displayUsersTable() {
+    const tableBody = document.getElementById('usersTableBody');
+    if (!tableBody) return;
+    
+    tableBody.innerHTML = '';
+    
+    if (allUsers.length === 0) {
+        tableBody.innerHTML = `
+            <tr>
+                <td colspan="7" style="text-align: center; padding: 2rem; color: #666;">
+                    <i class="fas fa-users" style="font-size: 2rem; margin-bottom: 1rem; color: #ccc;"></i>
+                    <h4>لا يوجد مستخدمون مسجلون</h4>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+    
+    allUsers.forEach(user => {
+        const row = document.createElement('tr');
+        
+        // تحديد لون نوع الحساب
+        let typeColor = '#666';
+        let typeText = 'مستخدم';
+        if (user.type === 'merchant') {
+            typeColor = '#4361ee';
+            typeText = 'تاجر';
+        } else if (user.type === 'admin') {
+            typeColor = '#7209b7';
+            typeText = 'مدير';
+        }
+        
+        row.innerHTML = `
+            <td>${user.name || 'غير معروف'}</td>
+            <td>${user.email}</td>
+            <td>
+                <span style="padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.85rem; background: ${typeColor}; color: white;">
+                    ${typeText}
+                </span>
+            </td>
+            <td>${user.joinedDate ? user.joinedDate.split('T')[0] : 'غير معروف'}</td>
+            <td>${user.productCount || 0}</td>
+            <td>
+                <span style="padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.85rem; background: #2e7d32; color: white;">
+                    ${user.status || 'نشط'}
+                </span>
+            </td>
+            <td>
+                <div class="action-buttons">
+                    ${user.type !== 'admin' ? `
+                        <button class="action-btn btn-approve" onclick="convertToMerchant('${user.email}')">
+                            <i class="fas fa-user-tie"></i> ${user.type === 'merchant' ? 'إلغاء' : 'تحويل لتاجر'}
+                        </button>
+                    ` : ''}
+                    ${user.type !== 'admin' ? `
+                        <button class="action-btn btn-remove" onclick="deleteUser('${user.email}')">
+                            <i class="fas fa-trash"></i> حذف
+                        </button>
+                    ` : ''}
+                </div>
+            </td>
+        `;
+        tableBody.appendChild(row);
+    });
+    
+    // إضافة مستمع البحث
+    const searchInput = document.getElementById('searchUsers');
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            filterUsersTable(this.value);
+        });
+    }
+}
+
+// تحويل مستخدم إلى تاجر
+function convertToMerchant(userEmail) {
+    if (!confirm(`هل تريد ${allUsers.find(u => u.email === userEmail)?.type === 'merchant' ? 'إلغاء تحويل' : 'تحويل'} هذا المستخدم إلى تاجر؟`)) {
+        return;
+    }
+    
+    const userIndex = allUsers.findIndex(u => u.email === userEmail);
+    if (userIndex === -1) return;
+    
+    if (allUsers[userIndex].type === 'merchant') {
+        // تحويل من تاجر إلى مستخدم عادي
+        allUsers[userIndex].type = 'user';
+        showNotification(`✅ تم تحويل ${allUsers[userIndex].name} إلى مستخدم عادي`, 'success');
+    } else {
+        // تحويل إلى تاجر
+        allUsers[userIndex].type = 'merchant';
+        showNotification(`✅ تم تحويل ${allUsers[userIndex].name} إلى تاجر`, 'success');
+    }
+    
+    // حفظ التغييرات
+    localStorage.setItem('webaidea_users', JSON.stringify(allUsers));
+    
+    // تحديث الجدول
+    displayUsersTable();
+    
+    // إذا كان المستخدم الحالي هو الذي تم تحويله، تحديث واجهته
+    if (currentUser && currentUser.email === userEmail) {
+        currentUser.type = allUsers[userIndex].type;
+        localStorage.setItem('webaidea_currentUser', JSON.stringify(currentUser));
+        updateUI();
+    }
+}
+
+// حذف مستخدم
+function deleteUser(userEmail) {
+    if (!confirm('هل تريد حذف هذا المستخدم؟ لا يمكن التراجع عن هذا الإجراء.')) {
+        return;
+    }
+    
+    // منع حذف المستخدم الحالي
+    if (currentUser && currentUser.email === userEmail) {
+        showNotification('❌ لا يمكن حذف حسابك الحالي', 'error');
+        return;
+    }
+    
+    // منع حذف المدير
+    const userToDelete = allUsers.find(u => u.email === userEmail);
+    if (userToDelete && userToDelete.type === 'admin') {
+        showNotification('❌ لا يمكن حذف حساب المدير', 'error');
+        return;
+    }
+    
+    // حذف المنتجات الخاصة بالمستخدم إذا كان تاجراً
+    if (userToDelete.type === 'merchant') {
+        const userProducts = products.filter(p => p.merchant_id === userEmail);
+        userProducts.forEach(product => {
+            deleteProduct(product.id);
+        });
+    }
+    
+    // حذف المستخدم من القائمة
+    allUsers = allUsers.filter(u => u.email !== userEmail);
+    
+    // حفظ التغييرات
+    localStorage.setItem('webaidea_users', JSON.stringify(allUsers));
+    
+    // تحديث الجدول
+    displayUsersTable();
+    
+    showNotification('✅ تم حذف المستخدم بنجاح', 'success');
+}
+
+// تصفية جدول المستخدمين
+function filterUsersTable(searchTerm) {
+    const tableBody = document.getElementById('usersTableBody');
+    if (!tableBody) return;
+    
+    const rows = tableBody.querySelectorAll('tr');
+    rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        if (text.includes(searchTerm.toLowerCase()) || !searchTerm) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+// عرض نافذة إضافة مستخدم جديد
+function showAddUserModal() {
+    const modal = document.createElement('div');
+    modal.id = 'addUserModal';
+    modal.style.cssText = `
+        position: fixed;
+        top: 0; right: 0;
+        width: 100%; height: 100%;
+        background: rgba(0,0,0,0.7);
+        z-index: 2000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        backdrop-filter: blur(5px);
+    `;
+    
+    modal.innerHTML = `
+        <div style="background: white; padding: 2rem; border-radius: 12px; width: 90%; max-width: 500px; max-height: 90vh; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 style="margin: 0; color: #333;">
+                    <i class="fas fa-user-plus"></i> إضافة مستخدم جديد
+                </h2>
+                <span onclick="closeAddUserModal()" style="font-size: 1.5rem; cursor: pointer; color: #666;">&times;</span>
+            </div>
+            
+            <form id="addUserForm" onsubmit="handleAddUser(event)">
+                <div style="margin-bottom: 1.5rem;">
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">الاسم الكامل *</label>
+                    <input type="text" id="newUserName" required style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;" placeholder="أدخل الاسم الكامل">
+                </div>
+                
+                <div style="margin-bottom: 1.5rem;">
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">البريد الإلكتروني *</label>
+                    <input type="email" id="newUserEmail" required style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;" placeholder="example@email.com">
+                </div>
+                
+                <div style="margin-bottom: 1.5rem;">
+                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">نوع الحساب *</label>
+                    <select id="newUserType" required style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;">
+                        <option value="">اختر نوع الحساب</option>
+                        <option value="user">مستخدم عادي</option>
+                        <option value="merchant">تاجر</option>
+                    </select>
+                </div>
+                
+                <div style="background: #fff8e1; padding: 1rem; border-radius: 8px; border-right: 4px solid #ffb300; margin-bottom: 1.5rem;">
+                    <p style="margin: 0; color: #666; font-size: 0.9rem;">
+                        <i class="fas fa-info-circle"></i> سيتم إنشاء حساب للمستخدم بدون كلمة مرور. يمكن للمستخدم تغيير كلمة المرور لاحقاً.
+                    </p>
+                </div>
+                
+                <button type="submit" style="background: linear-gradient(135deg, #4361ee, #3a0ca3); color: white; width: 100%; padding: 1rem; border-radius: 8px; border: none; font-weight: 600; cursor: pointer;">
+                    <i class="fas fa-user-plus"></i> إضافة المستخدم
+                </button>
+            </form>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+}
+
+function closeAddUserModal() {
+    const modal = document.getElementById('addUserModal');
+    if (modal) modal.remove();
+}
+
+function handleAddUser(event) {
+    event.preventDefault();
+    
+    const name = document.getElementById('newUserName').value.trim();
+    const email = document.getElementById('newUserEmail').value.trim();
+    const type = document.getElementById('newUserType').value;
+    
+    if (!name || !email || !type) {
+        showNotification('❌ يرجى ملء جميع الحقول المطلوبة', 'error');
+        return;
+    }
+    
+    // التحقق من عدم وجود مستخدم بنفس البريد
+    if (allUsers.some(u => u.email === email)) {
+        showNotification('❌ البريد الإلكتروني مسجل بالفعل', 'error');
+        return;
+    }
+    
+    // إضافة المستخدم الجديد
+    allUsers.push({
+        name: name,
+        email: email,
+        type: type,
+        joinedDate: new Date().toISOString(),
+        productCount: 0,
+        status: 'نشط'
+    });
+    
+    // حفظ التغييرات
+    localStorage.setItem('webaidea_users', JSON.stringify(allUsers));
+    
+    // إغلاق النافذة وتحديث الجدول
+    closeAddUserModal();
+    displayUsersTable();
+    
+    showNotification(`✅ تم إضافة المستخدم ${name} بنجاح`, 'success');
 }
 
 // ========== Add Product to Supabase ==========
@@ -799,6 +1122,9 @@ async function handleAuth(event) {
         
         localStorage.setItem('webaidea_currentUser', JSON.stringify(currentUser));
         
+        // إضافة المستخدم إلى قائمة المستخدمين
+        addUserToList(email, 'Administrator', 'admin');
+        
         updateUI();
         closeModal();
         showNotification('🎉 مرحباً بك في لوحة الإدارة!', 'success');
@@ -806,12 +1132,28 @@ async function handleAuth(event) {
     }
     
     if (isLoginMode) {
-        // Simple demo login
-        currentUser = {
-            name: email.split('@')[0],
-            email: email,
-            type: 'merchant'
-        };
+        // تسجيل الدخول للمستخدمين العاديين
+        // البحث عن المستخدم في قائمة المستخدمين
+        const existingUser = allUsers.find(u => u.email === email);
+        
+        if (existingUser) {
+            currentUser = {
+                name: existingUser.name,
+                email: email,
+                type: existingUser.type
+            };
+        } else {
+            // إذا كان المستخدم غير موجود، إنشاء حساب جديد كمستخدم عادي
+            currentUser = {
+                name: email.split('@')[0],
+                email: email,
+                type: 'user'
+            };
+            
+            // إضافة المستخدم إلى قائمة المستخدمين
+            addUserToList(email, email.split('@')[0], 'user');
+        }
+        
         isAdminLoggedIn = false;
         
         localStorage.setItem('webaidea_currentUser', JSON.stringify(currentUser));
@@ -820,19 +1162,47 @@ async function handleAuth(event) {
         closeModal();
         showNotification(`🎉 مرحباً بعودتك ${currentUser.name}!`, 'success');
     } else {
-        // Register
+        // إنشاء حساب جديد
         currentUser = {
             name: name || email.split('@')[0],
             email: email,
-            type: 'user'
+            type: 'user' // جميع المستخدمين الجدد يكونون مستخدمين عاديين
         };
         isAdminLoggedIn = false;
         
         localStorage.setItem('webaidea_currentUser', JSON.stringify(currentUser));
         
+        // إضافة المستخدم إلى قائمة المستخدمين
+        addUserToList(email, currentUser.name, 'user');
+        
         updateUI();
         closeModal();
         showNotification(`🎉 تم إنشاء حسابك بنجاح ${currentUser.name}!`, 'success');
+    }
+}
+
+// دالة إضافة مستخدم إلى القائمة
+function addUserToList(email, name, type) {
+    // التحقق من عدم وجود المستخدم مسبقاً
+    if (allUsers.some(u => u.email === email)) {
+        return;
+    }
+    
+    allUsers.push({
+        name: name,
+        email: email,
+        type: type,
+        joinedDate: new Date().toISOString(),
+        productCount: 0,
+        status: 'نشط'
+    });
+    
+    // حفظ التغييرات
+    localStorage.setItem('webaidea_users', JSON.stringify(allUsers));
+    
+    // إذا كانت لوحة الإدارة مفتوحة، تحديث جدول المستخدمين
+    if (document.getElementById('adminPanel').style.display === 'block') {
+        displayUsersTable();
     }
 }
 
@@ -977,6 +1347,9 @@ function showMainSite() {
     const navbar = document.querySelector('.navbar');
     if (navbar) navbar.style.display = 'block';
     
+    // إعادة إعداد مستمعي الأحداث للصفحة الرئيسية
+    setupEventListeners();
+    
     // إظهار أزرار النشر الثابتة
     if (currentUser && (currentUser.type === 'merchant' || currentUser.type === 'admin')) {
         const postBtn = document.getElementById('merchantPostBtn');
@@ -1001,6 +1374,9 @@ async function loadAdminData() {
         
         // تحميل جدول المنتجات
         await loadAdminProducts();
+        
+        // تحميل قائمة المستخدمين
+        await loadAllUsers();
         
         // تحميل المنتجات المميزة
         await loadFeaturedProducts();

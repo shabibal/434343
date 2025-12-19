@@ -224,6 +224,9 @@
                 <button class="tab-link" data-tab="merchantsTab">
                     <i class="fas fa-user-tie"></i> إدارة التجار
                 </button>
+                <button class="tab-link" data-tab="usersTab">
+                    <i class="fas fa-users"></i> إدارة المستخدمين
+                </button>
                 <button class="tab-link" data-tab="featuredTab">
                     <i class="fas fa-crown"></i> المنتجات المميزة
                 </button>
@@ -281,6 +284,49 @@
                         </thead>
                         <tbody id="merchantsTableBody">
                             <!-- التجار يظهرون هنا -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div id="usersTab" class="tab-content">
+                <h3><i class="fas fa-users"></i> إدارة المستخدمين</h3>
+                
+                <div class="special-notice">
+                    <i class="fas fa-info-circle"></i>
+                    يمكنك تحويل المستخدمين العاديين إلى تجار ليتمكنوا من نشر إعلانات
+                </div>
+                
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                        <button class="action-btn btn-approve" onclick="loadAllUsers()">
+                            <i class="fas fa-sync-alt"></i> تحديث القائمة
+                        </button>
+                        <button class="action-btn btn-view" onclick="showAddUserModal()">
+                            <i class="fas fa-user-plus"></i> إضافة مستخدم جديد
+                        </button>
+                    </div>
+                    <div class="search-box">
+                        <input type="text" id="searchUsers" placeholder="بحث عن مستخدم...">
+                        <i class="fas fa-search"></i>
+                    </div>
+                </div>
+                
+                <div class="table-container">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>الاسم</th>
+                                <th>البريد الإلكتروني</th>
+                                <th>نوع الحساب</th>
+                                <th>تاريخ التسجيل</th>
+                                <th>عدد المنتجات</th>
+                                <th>الحالة</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody">
+                            <!-- المستخدمون يظهرون هنا -->
                         </tbody>
                     </table>
                 </div>
@@ -426,23 +472,25 @@
     
     <script>
         // دالة لعرض/إخفاء القائمة على الجوال
-        function toggleMenu() {
+        window.toggleMenu = function() {
             const navLinks = document.querySelector('.nav-links');
             navLinks.classList.toggle('show');
         }
         
         // دالة للتحويل إلى إنستجرام
-        function redirectToInstagram() {
+        window.redirectToInstagram = function() {
             window.open('https://www.instagram.com/webaidea?igsh=ajVyNm0yZHdlMnNi&utm_source=qr', '_blank');
         }
         
         // إغلاق القائمة عند النقر على رابط
-        document.querySelectorAll('.nav-links a').forEach(link => {
-            link.addEventListener('click', () => {
-                const navLinks = document.querySelector('.nav-links');
-                if (navLinks.classList.contains('show')) {
-                    navLinks.classList.remove('show');
-                }
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('.nav-links a').forEach(link => {
+                link.addEventListener('click', () => {
+                    const navLinks = document.querySelector('.nav-links');
+                    if (navLinks.classList.contains('show')) {
+                        navLinks.classList.remove('show');
+                    }
+                });
             });
         });
     </script>
