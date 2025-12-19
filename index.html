@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Webaidea - سوق التجار الإلكتروني</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- شريط التنقل العلوي -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="index.html" class="logo">Webaidea</a>
+            <div class="nav-links">
+                <a href="#products">المنتجات</a>
+                <a href="#how-it-works">كيفية العمل</a>
+                <a href="javascript:void(0);" class="btn-contact" onclick="redirectToInstagram()">
+                    <i class="fas fa-bullhorn"></i> التواصل لنشر إعلانك
+                </a>
+                <!-- زر تسجيل الدخول الرئيسي -->
+                <a href="javascript:void(0);" class="login-btn" onclick="openAuthModal()">
+                    <i class="fas fa-user"></i> تسجيل دخول
+                </a>
+                <!-- زر دخول الإدارة -->
+                <a href="javascript:void(0);" id="adminDashboardBtn" class="admin-dashboard-btn" style="display: none;" onclick="showAdminPanel()">
+                    <i class="fas fa-cogs"></i> لوحة الإدارة
+                </a>
+                <!-- زر الخروج -->
+                <a href="javascript:void(0);" id="logoutBtn" class="logout-btn" style="display: none;" onclick="logoutUser()">
+                    <i class="fas fa-sign-out-alt"></i> تسجيل خروج
+                </a>
+            </div>
+            <button class="menu-toggle" onclick="toggleMenu()">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+    </nav>
+
+    <!-- قسم الهيرو -->
+    <header class="hero">
+        <div class="hero-content">
+            <h1>سوق <span class="highlight">ويب أيديا</span> للإعلانات</h1>
+            <p>المنصة الأمثل للتجار لعرض منتجاتهم ووصولها لأكبر شريحة من العملاء.</p>
+            <div class="hero-buttons">
+                <a href="#products" class="btn btn-primary">استعرض المنتجات</a>
+                <a href="javascript:void(0);" class="btn btn-secondary" onclick="redirectToInstagram()">
+                    اطلع نشر إعلان <i class="fab fa-instagram"></i>
+                </a>
+            </div>
+        </div>
+        <div class="hero-image">
+            <img src="https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" alt="منصة ويب أيديا">
+        </div>
+    </header>
+
+    <!-- قسم المنتجات -->
+    <section id="products" class="products-section">
+        <div class="section-header">
+            <h2>الإعلانات المنشورة</h2>
+            <p>استعرض أحدث المنتجات المعروضة.</p>
+        </div>
+        <div class="products-container" id="productsContainer">
+            <!-- المنتجات سيتم إضافتها بواسطة JavaScript -->
+        </div>
+    </section>
+
+    <!-- قسم كيفية العمل -->
+    <section id="how-it-works" class="how-section">
+        <h2>كيف تعمل المنصة؟</h2>
+        <div class="steps">
+            <div class="step">
+                <div class="step-icon">1</div>
+                <h3>انشاء حساب</h3>
+                <p>سجل في الموقع ببياناتك الأساسية.</p>
+            </div>
+            <div class="step">
+                <div class="step-icon">2</div>
+                <h3>التواصل لطلب النشر</h3>
+                <p>تواصل مع الإدارة عبر الإنستجرام.</p>
+            </div>
+            <div class="step">
+                <div class="step-icon">3</div>
+                <h3>انتظار الموافقة</h3>
+                <p>ستقوم الإدارة بمراجعة طلبك.</p>
+            </div>
+            <div class="step">
+                <div class="step-icon">4</div>
+                <h3>بدء النشر</h3>
+                <p>إضافة منتجاتك وعرضها للجميع.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- الفوتر -->
+    <footer class="footer">
+        <div class="footer-content">
+            <div class="footer-logo">Webaidea</div>
+            <p>منصة رائدة لتجارة إلكترونية آمنة ومنظمة.</p>
+            <div class="footer-links">
+                <a href="#"><i class="fab fa-instagram"></i></a>
+                <a href="#"><i class="fab fa-twitter"></i></a>
+                <a href="#"><i class="fab fa-facebook"></i></a>
+            </div>
+            <p class="copyright">© 2023 ويب أيديا. جميع الحقوق محفوظة.</p>
+        </div>
+    </footer>
+
+    <!-- نافذة المصادقة -->
+    <div id="authModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeModal()">&times;</span>
+            <h2 id="modalTitle">تسجيل الدخول</h2>
+            <form id="authForm" onsubmit="handleAuth(event)">
+                <div class="form-group" id="nameField" style="display: none;">
+                    <label for="name">الاسم الكامل</label>
+                    <input type="text" id="name" placeholder="أدخل اسمك">
+                </div>
+                <div class="form-group">
+                    <label for="email">البريد الإلكتروني</label>
+                    <input type="email" id="email" placeholder="example@email.com" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">كلمة المرور</label>
+                    <input type="password" id="password" placeholder="********" required>
+                </div>
+                <button type="submit" class="btn-submit" id="submitBtn">دخول</button>
+                <div class="switch-mode">
+                    <span id="switchText">ليس لديك حساب؟</span>
+                    <a href="javascript:void(0);" id="switchLink" onclick="switchAuthMode()">انشاء حساب جديد</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- نافذة تفاصيل المنتج -->
+    <div id="productDetailModal" class="modal detail-modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close-detail" onclick="closeDetailModal()">&times;</span>
+            <div id="detailBody"></div>
+        </div>
+    </div>
+
+    <!-- لوحة الإدارة (مخفية) -->
+    <div id="adminPanel" class="admin-panel" style="display: none;"></div>
+
+    <!-- Supabase CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- تحميل سكريبت الموقع -->
+    <script src="script.js"></script>
+    
+    <script>
+        // دالة لعرض/إخفاء القائمة على الجوال
+        function toggleMenu() {
+            const navLinks = document.querySelector('.nav-links');
+            navLinks.classList.toggle('show');
+        }
+        
+        // دالة للتحويل إلى إنستجرام
+        function redirectToInstagram() {
+            window.open('https://www.instagram.com/webaidea?igsh=ajVyNm0yZHdlMnNi&utm_source=qr', '_blank');
+        }
+        
+        // إغلاق القائمة عند النقر على رابط
+        document.querySelectorAll('.nav-links a').forEach(link => {
+            link.addEventListener('click', () => {
+                const navLinks = document.querySelector('.nav-links');
+                if (navLinks.classList.contains('show')) {
+                    navLinks.classList.remove('show');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
