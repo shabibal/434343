@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
     <!-- شريط التنقل العلوي -->
@@ -15,6 +16,11 @@
             <a href="index.html" class="logo">Webaidea</a>
             <div class="nav-links">
                 <a href="#products">المنتجات</a>
+                <a href="#blog">المدونة</a>
+                <a href="javascript:void(0);" onclick="showWishlist()">
+                    <i class="fas fa-heart"></i> المفضلة
+                    <span id="wishlistCount" class="notification-badge" style="display: none;">0</span>
+                </a>
                 <a href="#how-it-works">كيفية العمل</a>
                 <a href="javascript:void(0);" class="btn-contact" onclick="redirectToInstagram()">
                     <i class="fas fa-bullhorn"></i> التواصل لنشر إعلانك
@@ -26,6 +32,10 @@
                 <!-- زر دخول الإدارة -->
                 <a href="javascript:void(0);" id="adminDashboardBtn" class="admin-dashboard-btn" style="display: none;" onclick="showAdminPanel()">
                     <i class="fas fa-cogs"></i> لوحة الإدارة
+                </a>
+                <!-- زر لوحة التاجر -->
+                <a href="javascript:void(0);" id="merchantPanelBtn" class="merchant-panel-btn" style="display: none;" onclick="showMerchantPanel()">
+                    <i class="fas fa-store"></i> لوحة التاجر
                 </a>
                 <!-- زر الخروج -->
                 <a href="javascript:void(0);" id="logoutBtn" class="logout-btn" style="display: none;" onclick="logoutUser()">
@@ -61,8 +71,8 @@
                         <p>النمو والتطور<br>نواكب أحدث التطورات في عالم المنتجات الرقمية</p>
                     </div>
                     <div class="overlay-item">
-                        <i class="fas fa-mobile-alt"></i>
-                        <p>تصميم متجاوب لكل الأجهزة</p>
+                        <i class="fas fa-robot"></i>
+                        <p>مساعد ذكي لتطوير تجارتك<br>باستخدام الذكاء الاصطناعي</p>
                     </div>
                 </div>
             </div>
@@ -78,6 +88,9 @@
                 <a href="#products" class="btn btn-primary">استعرض المنتجات</a>
                 <a href="javascript:void(0);" class="btn btn-secondary" onclick="redirectToInstagram()">
                     اطلع نشر إعلان <i class="fab fa-instagram"></i>
+                </a>
+                <a href="javascript:void(0);" class="btn btn-primary" onclick="toggleAIChat()">
+                    <i class="fas fa-robot"></i> مساعد الذكاء
                 </a>
             </div>
         </div>
@@ -102,6 +115,17 @@
         </div>
         <div class="products-container" id="productsContainer">
             <!-- المنتجات العادية سيتم إضافتها بواسطة JavaScript -->
+        </div>
+    </section>
+
+    <!-- قسم المدونة -->
+    <section id="blog" class="blog-section">
+        <div class="section-header">
+            <h2><i class="fas fa-newspaper"></i> المدونة والنصائح</h2>
+            <p>تعلم من خبراء التجارة الإلكترونية ونصائح لتطوير أعمالك</p>
+        </div>
+        <div class="blog-container" id="blogContainer">
+            <!-- مقالات المدونة تظهر هنا -->
         </div>
     </section>
 
@@ -141,10 +165,35 @@
                 <a href="#"><i class="fab fa-instagram"></i></a>
                 <a href="#"><i class="fab fa-twitter"></i></a>
                 <a href="#"><i class="fab fa-facebook"></i></a>
+                <a href="#"><i class="fab fa-youtube"></i></a>
             </div>
-            <p class="copyright">© 2023 ويب أيديا. جميع الحقوق محفوظة.</p>
+            <p class="copyright">© 2024 ويب أيديا. جميع الحقوق محفوظة.</p>
         </div>
     </footer>
+
+    <!-- مساعد الذكاء الاصطناعي -->
+    <div class="ai-assistant">
+        <button class="ai-toggle" onclick="toggleAIChat()">
+            <i class="fas fa-robot"></i>
+        </button>
+        <div class="ai-chat" id="aiChat">
+            <div class="ai-header">
+                <h3><i class="fas fa-robot"></i> مساعد ويب أيديا</h3>
+                <button onclick="toggleAIChat()" style="background: none; border: none; color: white; cursor: pointer;">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="ai-messages" id="aiMessages">
+                <div class="ai-message bot">
+                    <p>مرحباً! أنا مساعد ويب أيديا الذكي. كيف يمكنني مساعدتك اليوم؟</p>
+                </div>
+            </div>
+            <div class="ai-input">
+                <input type="text" id="aiInput" placeholder="اكتب سؤالك هنا..." onkeypress="handleAIKeyPress(event)">
+                <button onclick="sendAIMessage()"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+    </div>
 
     <!-- نافذة المصادقة -->
     <div id="authModal" class="modal" style="display: none;">
@@ -164,6 +213,13 @@
                     <label for="password">كلمة المرور</label>
                     <input type="password" id="password" placeholder="********" required>
                 </div>
+                <div class="form-group" id="userTypeField" style="display: none;">
+                    <label for="userType">نوع الحساب</label>
+                    <select id="userType">
+                        <option value="user">مستخدم عادي</option>
+                        <option value="merchant">تاجر</option>
+                    </select>
+                </div>
                 <button type="submit" class="btn-submit" id="submitBtn">دخول</button>
                 <div class="switch-mode">
                     <span id="switchText">ليس لديك حساب؟</span>
@@ -178,6 +234,77 @@
         <div class="modal-content">
             <span class="close-detail" onclick="closeDetailModal()">&times;</span>
             <div id="detailBody"></div>
+        </div>
+    </div>
+
+    <!-- نافذة المفضلة -->
+    <div id="wishlistModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeWishlist()">&times;</span>
+            <h2><i class="fas fa-heart"></i> قائمة المفضلة</h2>
+            <div class="wishlist-container" id="wishlistContainer">
+                <!-- المنتجات المفضلة تظهر هنا -->
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة العروض والخصومات -->
+    <div id="offersModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeOffersModal()">&times;</span>
+            <h2><i class="fas fa-tag"></i> العروض والخصومات</h2>
+            <div class="offers-container" id="offersContainer">
+                <!-- العروض تظهر هنا -->
+            </div>
+            <button class="btn btn-primary" onclick="openAddOfferModal()" style="width: 100%; margin-top: 1rem;">
+                <i class="fas fa-plus"></i> إضافة عرض جديد
+            </button>
+        </div>
+    </div>
+
+    <!-- نافذة إضافة عرض -->
+    <div id="addOfferModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeAddOfferModal()">&times;</span>
+            <h2><i class="fas fa-tag"></i> إضافة عرض جديد</h2>
+            <form id="addOfferForm" onsubmit="handleAddOffer(event)">
+                <div class="form-group">
+                    <label for="offerName">اسم العرض *</label>
+                    <input type="text" id="offerName" placeholder="مثال: خصم 30% على جميع المنتجات" required>
+                </div>
+                <div class="form-group">
+                    <label for="offerType">نوع العرض *</label>
+                    <select id="offerType" required>
+                        <option value="">اختر نوع العرض</option>
+                        <option value="percentage">نسبة مئوية</option>
+                        <option value="fixed">مبلغ ثابت</option>
+                        <option value="bundle">عرض مجموعة</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="offerValue">قيمة العرض *</label>
+                    <input type="number" id="offerValue" placeholder="مثال: 30" required>
+                </div>
+                <div class="form-group">
+                    <label for="offerProducts">المنتجات المشمولة</label>
+                    <select id="offerProducts" multiple style="height: 100px;">
+                        <!-- المنتجات تظهر هنا -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="offerStart">تاريخ البداية</label>
+                    <input type="date" id="offerStart">
+                </div>
+                <div class="form-group">
+                    <label for="offerEnd">تاريخ النهاية</label>
+                    <input type="date" id="offerEnd">
+                </div>
+                <div class="form-group">
+                    <label for="offerCode">كود الخصم (اختياري)</label>
+                    <input type="text" id="offerCode" placeholder="مثال: SUMMER30">
+                </div>
+                <button type="submit" class="btn-submit">إضافة العرض</button>
+            </form>
         </div>
     </div>
 
@@ -210,8 +337,8 @@
                         <div class="stat-label">مميز</div>
                     </div>
                     <div class="stat-card">
-                        <div class="stat-number" id="pendingApproval">0</div>
-                        <div class="stat-label">قيد المراجعة</div>
+                        <div class="stat-number" id="totalUsers">0</div>
+                        <div class="stat-label">المستخدمين</div>
                     </div>
                 </div>
             </div>
@@ -227,11 +354,11 @@
                 <button class="tab-link" data-tab="usersTab">
                     <i class="fas fa-users"></i> إدارة المستخدمين
                 </button>
-                <button class="tab-link" data-tab="featuredTab">
-                    <i class="fas fa-crown"></i> المنتجات المميزة
+                <button class="tab-link" data-tab="offersTab">
+                    <i class="fas fa-tag"></i> العروض والخصومات
                 </button>
-                <button class="tab-link" data-tab="addProductTab">
-                    <i class="fas fa-plus-circle"></i> إضافة منتج جديد
+                <button class="tab-link" data-tab="reviewsTab">
+                    <i class="fas fa-star"></i> التقييمات
                 </button>
                 <button class="tab-link" data-tab="settingsTab">
                     <i class="fas fa-cog"></i> الإعدادات
@@ -242,9 +369,14 @@
             <div id="productsTab" class="tab-content active-tab">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                     <h3><i class="fas fa-box"></i> جميع المنتجات</h3>
-                    <div class="search-box">
-                        <input type="text" id="searchProducts" placeholder="بحث عن منتج...">
-                        <i class="fas fa-search"></i>
+                    <div style="display: flex; gap: 1rem;">
+                        <div class="search-box">
+                            <input type="text" id="searchProducts" placeholder="بحث عن منتج...">
+                            <i class="fas fa-search"></i>
+                        </div>
+                        <button class="action-btn btn-view" onclick="openAddProductModal()">
+                            <i class="fas fa-plus"></i> إضافة منتج
+                        </button>
                     </div>
                 </div>
                 
@@ -256,8 +388,8 @@
                                 <th>اسم المنتج</th>
                                 <th>السعر</th>
                                 <th>التاجر</th>
+                                <th>التقييم</th>
                                 <th>الحالة</th>
-                                <th>التاريخ</th>
                                 <th>الإجراءات</th>
                             </tr>
                         </thead>
@@ -277,8 +409,8 @@
                                 <th>اسم التاجر</th>
                                 <th>البريد الإلكتروني</th>
                                 <th>عدد المنتجات</th>
+                                <th>متوسط التقييم</th>
                                 <th>الحالة</th>
-                                <th>تاريخ التسجيل</th>
                                 <th>الإجراءات</th>
                             </tr>
                         </thead>
@@ -292,18 +424,10 @@
             <div id="usersTab" class="tab-content">
                 <h3><i class="fas fa-users"></i> إدارة المستخدمين</h3>
                 
-                <div class="special-notice">
-                    <i class="fas fa-info-circle"></i>
-                    يمكنك تحويل المستخدمين العاديين إلى تجار ليتمكنوا من نشر إعلانات
-                </div>
-                
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                     <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
                         <button class="action-btn btn-approve" onclick="loadAllUsers()">
                             <i class="fas fa-sync-alt"></i> تحديث القائمة
-                        </button>
-                        <button class="action-btn btn-view" onclick="showAddUserModal()">
-                            <i class="fas fa-user-plus"></i> إضافة مستخدم جديد
                         </button>
                     </div>
                     <div class="search-box">
@@ -332,93 +456,37 @@
                 </div>
             </div>
             
-            <div id="featuredTab" class="tab-content">
-                <h3><i class="fas fa-crown"></i> المنتجات المميزة</h3>
-                <div id="featuredProductsContainer" class="products-container">
-                    <!-- المنتجات المميزة تظهر هنا -->
+            <div id="offersTab" class="tab-content">
+                <h3><i class="fas fa-tag"></i> العروض والخصومات</h3>
+                <div style="margin-bottom: 1.5rem;">
+                    <button class="btn btn-primary" onclick="openAdminAddOfferModal()">
+                        <i class="fas fa-plus"></i> إضافة عرض جديد
+                    </button>
+                </div>
+                <div class="offers-container" id="adminOffersContainer">
+                    <!-- العروض تظهر هنا -->
                 </div>
             </div>
             
-            <div id="addProductTab" class="tab-content">
-                <h3><i class="fas fa-plus-circle"></i> إضافة منتج جديد</h3>
-                
-                <div class="special-notice">
-                    <i class="fas fa-info-circle"></i>
-                    يمكنك رفع صورة من جهازك أو استخدام رابط صورة من الإنترنت
+            <div id="reviewsTab" class="tab-content">
+                <h3><i class="fas fa-star"></i> إدارة التقييمات</h3>
+                <div class="table-container">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>المنتج</th>
+                                <th>المستخدم</th>
+                                <th>التقييم</th>
+                                <th>التعليق</th>
+                                <th>التاريخ</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reviewsTableBody">
+                            <!-- التقييمات تظهر هنا -->
+                        </tbody>
+                    </table>
                 </div>
-                
-                <form id="adminAddProductForm" class="admin-form">
-                    <div class="form-group">
-                        <label for="adminProductTitle">اسم المنتج *</label>
-                        <input type="text" id="adminProductTitle" placeholder="أدخل اسم المنتج" required>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="adminProductPrice">السعر (ريال) *</label>
-                        <input type="number" id="adminProductPrice" placeholder="أدخل السعر" min="1" required>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="adminProductDescription">وصف المنتج *</label>
-                        <textarea id="adminProductDescription" rows="4" placeholder="أدخل وصف مفصل للمنتج" required></textarea>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="adminProductMerchant">التاجر *</label>
-                        <select id="adminProductMerchant" required>
-                            <option value="">اختر التاجر</option>
-                        </select>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="adminProductContact">رقم التواصل *</label>
-                        <input type="tel" id="adminProductContact" placeholder="+96812345678" pattern="[0-9+]{8,}" required>
-                    </div>
-                    
-                    <!-- رفع الصور -->
-                    <div class="form-group">
-                        <label>صورة المنتج *</label>
-                        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
-                            <i class="fas fa-cloud-upload-alt"></i>
-                            <p>انقر لرفع صورة أو اسحبها هنا</p>
-                            <p style="font-size: 0.9rem; color: #666;">(يسمح بـ JPG, PNG, GIF - الحد الأقصى 5MB)</p>
-                        </div>
-                        <input type="file" id="fileInput" class="file-input" accept="image/*" onchange="handleImageUpload(event)">
-                    </div>
-                    
-                    <!-- معاينة الصور -->
-                    <div class="form-group">
-                        <label>معاينة الصور</label>
-                        <div class="image-preview-grid" id="imagePreviewGrid">
-                            <!-- الصور المرفوعة تظهر هنا -->
-                        </div>
-                    </div>
-                    
-                    <!-- أو رابط الصورة -->
-                    <div class="form-group">
-                        <label for="adminProductImageUrl">أو رابط الصورة من الإنترنت</label>
-                        <input type="url" id="adminProductImageUrl" placeholder="https://example.com/image.jpg">
-                    </div>
-                    
-                    <!-- خيارات إضافية -->
-                    <div class="form-group" style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-                        <label style="margin-bottom: 0;">
-                            <input type="checkbox" id="adminProductFeatured">
-                            <span style="margin-right: 5px;">تعيين كمميز</span>
-                        </label>
-                        <label style="margin-bottom: 0;">
-                            <input type="checkbox" id="adminProductApproved" checked>
-                            <span style="margin-right: 5px;">مقبول مباشرة</span>
-                        </label>
-                    </div>
-                    
-                    <div class="form-actions">
-                        <button type="button" class="btn-cancel" onclick="resetAdminForm()">إلغاء</button>
-                        <button type="submit" class="btn-save">
-                            <i class="fas fa-save"></i> حفظ المنتج
-                        </button>
-                    </div>
-                </form>
             </div>
             
             <div id="settingsTab" class="tab-content">
@@ -455,6 +523,193 @@
                         <button type="button" class="btn-save" onclick="saveSettings()">
                             <i class="fas fa-save"></i> حفظ الإعدادات
                         </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- لوحة التاجر -->
+    <div id="merchantPanel" class="merchant-panel" style="display: none;">
+        <div class="merchant-container">
+            <!-- رأس لوحة التاجر -->
+            <div class="merchant-header">
+                <div class="merchant-header-top">
+                    <h2>
+                        <i class="fas fa-store"></i>
+                        لوحة تحكم التاجر
+                        <span id="merchantName" style="color: #20c997; font-size: 1.2rem;"></span>
+                    </h2>
+                    <button class="btn btn-secondary" onclick="showMainSite()">
+                        <i class="fas fa-arrow-left"></i> العودة للموقع
+                    </button>
+                </div>
+                
+                <div class="merchant-stats">
+                    <div class="merchant-stat-card">
+                        <div class="stat-number" id="merchantTotalProducts">0</div>
+                        <div class="stat-label">منتجاتي</div>
+                    </div>
+                    <div class="merchant-stat-card">
+                        <div class="stat-number" id="merchantTotalSales">0</div>
+                        <div class="stat-label">مبيعات الشهر</div>
+                    </div>
+                    <div class="merchant-stat-card">
+                        <div class="stat-number" id="merchantAvgRating">0.0</div>
+                        <div class="stat-label">متوسط التقييم</div>
+                    </div>
+                    <div class="merchant-stat-card">
+                        <div class="stat-number" id="merchantRevenue">0</div>
+                        <div class="stat-label">الإيرادات (ريال)</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- الرسوم البيانية -->
+            <div class="reports-grid">
+                <div class="chart-container">
+                    <h3><i class="fas fa-chart-line"></i> المبيعات الشهرية</h3>
+                    <div class="chart-placeholder">
+                        <canvas id="salesChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-container">
+                    <h3><i class="fas fa-chart-pie"></i> توزيع المبيعات</h3>
+                    <div class="chart-placeholder">
+                        <canvas id="distributionChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- تقارير سريعة -->
+            <div class="reports-grid">
+                <div class="report-card">
+                    <h4><i class="fas fa-box"></i> المنتجات الأكثر مبيعاً</h4>
+                    <ul class="report-list" id="topProductsList">
+                        <li>تحميل البيانات...</li>
+                    </ul>
+                </div>
+                
+                <div class="report-card">
+                    <h4><i class="fas fa-star"></i> أحدث التقييمات</h4>
+                    <ul class="report-list" id="recentReviewsList">
+                        <li>تحميل البيانات...</li>
+                    </ul>
+                </div>
+                
+                <div class="report-card">
+                    <h4><i class="fas fa-bell"></i> الإشعارات</h4>
+                    <ul class="report-list" id="notificationsList">
+                        <li>لا توجد إشعارات جديدة</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <!-- علامات التبويب -->
+            <div class="admin-tabs">
+                <button class="tab-link active" data-tab="merchantProductsTab">
+                    <i class="fas fa-box"></i> منتجاتي
+                </button>
+                <button class="tab-link" data-tab="merchantOffersTab">
+                    <i class="fas fa-tag"></i> عروضي
+                </button>
+                <button class="tab-link" data-tab="merchantReviewsTab">
+                    <i class="fas fa-star"></i> تقييماتي
+                </button>
+                <button class="tab-link" data-tab="merchantReportsTab">
+                    <i class="fas fa-chart-bar"></i> تقاريري
+                </button>
+            </div>
+            
+            <!-- محتوى علامات التبويب -->
+            <div id="merchantProductsTab" class="tab-content active-tab">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <h3><i class="fas fa-box"></i> إدارة منتجاتي</h3>
+                    <button class="btn btn-primary" onclick="openMerchantAddProductModal()">
+                        <i class="fas fa-plus"></i> إضافة منتج جديد
+                    </button>
+                </div>
+                
+                <div class="table-container">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>الصورة</th>
+                                <th>اسم المنتج</th>
+                                <th>السعر</th>
+                                <th>المبيعات</th>
+                                <th>التقييم</th>
+                                <th>الحالة</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="merchantProductsTableBody">
+                            <!-- منتجات التاجر تظهر هنا -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div id="merchantOffersTab" class="tab-content">
+                <h3><i class="fas fa-tag"></i> عروضي وخصوماتي</h3>
+                <div style="margin-bottom: 1.5rem;">
+                    <button class="btn btn-primary" onclick="openMerchantAddOfferModal()">
+                        <i class="fas fa-plus"></i> إضافة عرض جديد
+                    </button>
+                </div>
+                <div class="offers-container" id="merchantOffersContainer">
+                    <!-- عروض التاجر تظهر هنا -->
+                </div>
+            </div>
+            
+            <div id="merchantReviewsTab" class="tab-content">
+                <h3><i class="fas fa-star"></i> تقييمات منتجاتي</h3>
+                <div class="table-container">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>المنتج</th>
+                                <th>المستخدم</th>
+                                <th>التقييم</th>
+                                <th>التعليق</th>
+                                <th>التاريخ</th>
+                                <th>الإجراء</th>
+                            </tr>
+                        </thead>
+                        <tbody id="merchantReviewsTableBody">
+                            <!-- تقييمات التاجر تظهر هنا -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div id="merchantReportsTab" class="tab-content">
+                <h3><i class="fas fa-chart-bar"></i> تقارير مفصلة</h3>
+                <div class="reports-grid">
+                    <div class="report-card">
+                        <h4><i class="fas fa-calendar"></i> تقرير الشهر</h4>
+                        <div style="padding: 1rem;">
+                            <p><strong>إجمالي المبيعات:</strong> <span id="monthlySales">0</span> ريال</p>
+                            <p><strong>عدد المنتجات المباعة:</strong> <span id="monthlyProducts">0</span></p>
+                            <p><strong>متوسط سعر المنتج:</strong> <span id="monthlyAvgPrice">0</span> ريال</p>
+                        </div>
+                    </div>
+                    
+                    <div class="report-card">
+                        <h4><i class="fas fa-trophy"></i> الإنجازات</h4>
+                        <div style="padding: 1rem;">
+                            <p><i class="fas fa-check-circle" style="color: #20c997;"></i> عدد المنتجات: <span id="achievementProducts">0</span></p>
+                            <p><i class="fas fa-check-circle" style="color: #20c997;"></i> عدد التقييمات: <span id="achievementReviews">0</span></p>
+                            <p><i class="fas fa-check-circle" style="color: #20c997;"></i> متوسط التقييم: <span id="achievementRating">0</span></p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="chart-container" style="margin-top: 2rem;">
+                    <h3><i class="fas fa-chart-area"></i> أداء المبيعات خلال السنة</h3>
+                    <div class="chart-placeholder">
+                        <canvas id="yearlySalesChart"></canvas>
                     </div>
                 </div>
             </div>
