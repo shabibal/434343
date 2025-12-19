@@ -143,10 +143,244 @@
     </div>
 
     <!-- لوحة الإدارة (مخفية) -->
-    <div id="adminPanel" class="admin-panel" style="display: none;"></div>
+    <div id="adminPanel" class="admin-panel" style="display: none;">
+        <div class="admin-container">
+            <!-- رأس لوحة الإدارة -->
+            <div class="admin-header">
+                <div class="admin-header-top">
+                    <h2>
+                        <i class="fas fa-cogs"></i>
+                        لوحة تحكم ويب أيديا
+                    </h2>
+                    <button class="btn btn-secondary" onclick="showMainSite()">
+                        <i class="fas fa-arrow-left"></i> العودة للموقع
+                    </button>
+                </div>
+                
+                <div class="admin-stats">
+                    <div class="stat-card">
+                        <div class="stat-number" id="totalProducts">0</div>
+                        <div class="stat-label">المنتجات</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="totalMerchants">0</div>
+                        <div class="stat-label">التجار</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="featuredProducts">0</div>
+                        <div class="stat-label">مميز</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="pendingApproval">0</div>
+                        <div class="stat-label">قيد المراجعة</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- علامات التبويب -->
+            <div class="admin-tabs">
+                <button class="tab-link active" data-tab="productsTab">
+                    <i class="fas fa-box"></i> إدارة المنتجات
+                </button>
+                <button class="tab-link" data-tab="merchantsTab">
+                    <i class="fas fa-user-tie"></i> إدارة التجار
+                </button>
+                <button class="tab-link" data-tab="featuredTab">
+                    <i class="fas fa-crown"></i> المنتجات المميزة
+                </button>
+                <button class="tab-link" data-tab="addProductTab">
+                    <i class="fas fa-plus-circle"></i> إضافة منتج جديد
+                </button>
+                <button class="tab-link" data-tab="settingsTab">
+                    <i class="fas fa-cog"></i> الإعدادات
+                </button>
+            </div>
+            
+            <!-- محتوى علامات التبويب -->
+            <div id="productsTab" class="tab-content active-tab">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                    <h3><i class="fas fa-box"></i> جميع المنتجات</h3>
+                    <div class="search-box">
+                        <input type="text" id="searchProducts" placeholder="بحث عن منتج...">
+                        <i class="fas fa-search"></i>
+                    </div>
+                </div>
+                
+                <div class="table-container">
+                    <table class="admin-table" id="productsTable">
+                        <thead>
+                            <tr>
+                                <th>الصورة</th>
+                                <th>اسم المنتج</th>
+                                <th>السعر</th>
+                                <th>التاجر</th>
+                                <th>الحالة</th>
+                                <th>التاريخ</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="productsTableBody">
+                            <!-- المنتجات تظهر هنا -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div id="merchantsTab" class="tab-content">
+                <h3><i class="fas fa-user-tie"></i> إدارة التجار</h3>
+                <div class="table-container">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>اسم التاجر</th>
+                                <th>البريد الإلكتروني</th>
+                                <th>عدد المنتجات</th>
+                                <th>الحالة</th>
+                                <th>تاريخ التسجيل</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="merchantsTableBody">
+                            <!-- التجار يظهرون هنا -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <div id="featuredTab" class="tab-content">
+                <h3><i class="fas fa-crown"></i> المنتجات المميزة</h3>
+                <div id="featuredProductsContainer" class="products-container">
+                    <!-- المنتجات المميزة تظهر هنا -->
+                </div>
+            </div>
+            
+            <div id="addProductTab" class="tab-content">
+                <h3><i class="fas fa-plus-circle"></i> إضافة منتج جديد</h3>
+                
+                <div class="special-notice">
+                    <i class="fas fa-info-circle"></i>
+                    يمكنك رفع صورة من جهازك أو استخدام رابط صورة من الإنترنت
+                </div>
+                
+                <form id="adminAddProductForm" class="admin-form">
+                    <div class="form-group">
+                        <label for="adminProductTitle">اسم المنتج *</label>
+                        <input type="text" id="adminProductTitle" placeholder="أدخل اسم المنتج" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="adminProductPrice">السعر (ريال) *</label>
+                        <input type="number" id="adminProductPrice" placeholder="أدخل السعر" min="1" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="adminProductDescription">وصف المنتج *</label>
+                        <textarea id="adminProductDescription" rows="4" placeholder="أدخل وصف مفصل للمنتج" required></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="adminProductMerchant">التاجر *</label>
+                        <select id="adminProductMerchant" required>
+                            <option value="">اختر التاجر</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="adminProductContact">رقم التواصل *</label>
+                        <input type="tel" id="adminProductContact" placeholder="+96812345678" pattern="[0-9+]{8,}" required>
+                    </div>
+                    
+                    <!-- رفع الصور -->
+                    <div class="form-group">
+                        <label>صورة المنتج *</label>
+                        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <p>انقر لرفع صورة أو اسحبها هنا</p>
+                            <p style="font-size: 0.9rem; color: #666;">(يسمح بـ JPG, PNG, GIF - الحد الأقصى 5MB)</p>
+                        </div>
+                        <input type="file" id="fileInput" class="file-input" accept="image/*" onchange="handleImageUpload(event)">
+                    </div>
+                    
+                    <!-- معاينة الصور -->
+                    <div class="form-group">
+                        <label>معاينة الصور</label>
+                        <div class="image-preview-grid" id="imagePreviewGrid">
+                            <!-- الصور المرفوعة تظهر هنا -->
+                        </div>
+                    </div>
+                    
+                    <!-- أو رابط الصورة -->
+                    <div class="form-group">
+                        <label for="adminProductImageUrl">أو رابط الصورة من الإنترنت</label>
+                        <input type="url" id="adminProductImageUrl" placeholder="https://example.com/image.jpg">
+                    </div>
+                    
+                    <!-- خيارات إضافية -->
+                    <div class="form-group" style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                        <label style="margin-bottom: 0;">
+                            <input type="checkbox" id="adminProductFeatured">
+                            <span style="margin-right: 5px;">تعيين كمميز</span>
+                        </label>
+                        <label style="margin-bottom: 0;">
+                            <input type="checkbox" id="adminProductApproved" checked>
+                            <span style="margin-right: 5px;">مقبول مباشرة</span>
+                        </label>
+                    </div>
+                    
+                    <div class="form-actions">
+                        <button type="button" class="btn-cancel" onclick="resetAdminForm()">إلغاء</button>
+                        <button type="submit" class="btn-save">
+                            <i class="fas fa-save"></i> حفظ المنتج
+                        </button>
+                    </div>
+                </form>
+            </div>
+            
+            <div id="settingsTab" class="tab-content">
+                <h3><i class="fas fa-cog"></i> إعدادات النظام</h3>
+                
+                <div class="admin-form">
+                    <div class="form-group">
+                        <label for="siteTitle">اسم الموقع</label>
+                        <input type="text" id="siteTitle" value="Webaidea">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="siteDescription">وصف الموقع</label>
+                        <textarea id="siteDescription" rows="3">منصة رائدة لتجارة إلكترونية آمنة ومنظمة</textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="maxFileSize">الحد الأقصى لحجم الصور (MB)</label>
+                        <input type="number" id="maxFileSize" value="5" min="1" max="20">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="productsPerPage">عدد المنتجات في الصفحة</label>
+                        <input type="number" id="productsPerPage" value="12" min="1" max="50">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="adminEmail">البريد الإلكتروني للمشرف</label>
+                        <input type="email" id="adminEmail" value="msdfrrt@gmail.com">
+                    </div>
+                    
+                    <div class="form-actions">
+                        <button type="button" class="btn-cancel" onclick="resetSettings()">إعادة تعيين</button>
+                        <button type="button" class="btn-save" onclick="saveSettings()">
+                            <i class="fas fa-save"></i> حفظ الإعدادات
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Supabase CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- مكتبة ضغط الصور -->
+    <script src="https://cdn.jsdelivr.net/npm/compressorjs@1.1.1/dist/compressor.min.js"></script>
     
     <!-- تحميل سكريبت الموقع -->
     <script src="script.js"></script>

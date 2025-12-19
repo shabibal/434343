@@ -6,6 +6,8 @@ const WEBAIDEA_SUPABASE_KEY = 'sb_publishable_pKHbbzYnwfAaoXDmDH_Ctg_iKTiP6zf';
 let currentUser = null;
 let isAdminLoggedIn = false;
 let products = [];
+let uploadedImages = [];
+let adminProducts = [];
 
 // ========== Initialize on Load ==========
 window.addEventListener('DOMContentLoaded', async function() {
@@ -132,12 +134,14 @@ async function loadProducts() {
         }
         
         products = data || [];
+        adminProducts = [...products];
         
         // Check for local backup
         const localBackup = localStorage.getItem('webaidea_products_backup');
         if (localBackup) {
             const backupProducts = JSON.parse(localBackup);
             products = [...backupProducts, ...products.filter(p => !backupProducts.some(bp => bp.id === p.id))];
+            adminProducts = [...products];
         }
         
         // Render products
@@ -148,6 +152,7 @@ async function loadProducts() {
     } catch (error) {
         console.error('❌ خطأ في تحميل المنتجات:', error);
         products = getSampleProducts();
+        adminProducts = [...products];
         renderProducts();
         showNotification('❌ فشل تحميل المنتجات - استخدام بيانات تجريبية', 'error');
     }
@@ -257,7 +262,7 @@ function getSampleProducts() {
 }
 
 // ========== Add Product to Supabase ==========
-async function addProductToSupabase(title, price, description, imageUrl, contact) {
+async function addProductToSupabase(title, price, description, imageUrl, contact, featured = false) {
     try {
         if (!currentUser) {
             showNotification('❌ يجب تسجيل الدخول أولاً', 'error');
@@ -275,20 +280,26 @@ async function addProductToSupabase(title, price, description, imageUrl, contact
         
         showNotification('🔄 جاري نشر المنتج إلى السحابة...', 'info');
         
+        // إذا كانت الصورة base64، نحولها أولاً
+        let finalImageUrl = imageUrl;
+        if (imageUrl.startsWith('data:image')) {
+            finalImageUrl = await uploadImageToServer(imageUrl);
+        }
+        
+        const productData = {
+            title: title,
+            price: parseFloat(price),
+            description: description,
+            image_url: finalImageUrl,
+            merchant_id: currentUser.email,
+            contact: contact,
+            featured: featured,
+            created_at: new Date().toISOString()
+        };
+        
         const { data, error } = await window.webaideaSupabase
             .from('products')
-            .insert([
-                {
-                    title: title,
-                    price: parseFloat(price),
-                    description: description,
-                    image_url: imageUrl,
-                    merchant_id: currentUser.email,
-                    contact: contact,
-                    featured: false,
-                    created_at: new Date().toISOString()
-                }
-            ])
+            .insert([productData])
             .select();
         
         if (error) {
@@ -301,8 +312,18 @@ async function addProductToSupabase(title, price, description, imageUrl, contact
         
         // Add to local array
         if (data && data[0]) {
-            products.unshift(data[0]);
+            const newProduct = data[0];
+            products.unshift(newProduct);
+            adminProducts.unshift(newProduct);
             renderProducts();
+            
+            // تحديث لوحة الإدارة إذا كانت مفتوحة
+            if (document.getElementById('adminPanel').style.display === 'block') {
+                updateAdminStats();
+                loadAdminProducts();
+                loadFeaturedProducts();
+                loadMerchants();
+            }
         }
         
         showNotification('✅ تم نشر المنتج بنجاح! (يظهر للجميع)', 'success');
@@ -312,12 +333,14 @@ async function addProductToSupabase(title, price, description, imageUrl, contact
     } catch (error) {
         console.error('❌ خطأ في إضافة المنتج إلى Supabase:', error);
         showNotification('❌ فشل نشر المنتج: ' + error.message, 'error');
-        return false;
+        
+        // Fallback to local storage
+        return await addProductLocally(title, price, description, imageUrl, contact, featured);
     }
 }
 
 // ========== Add Product Locally (Fallback) ==========
-async function addProductLocally(title, price, description, imageUrl, contact) {
+async function addProductLocally(title, price, description, imageUrl, contact, featured = false) {
     try {
         // Create product object
         const newProduct = {
@@ -328,13 +351,14 @@ async function addProductLocally(title, price, description, imageUrl, contact) {
             image_url: imageUrl,
             merchant_id: currentUser.email,
             contact: contact,
-            featured: false,
+            featured: featured,
             created_at: new Date().toISOString(),
             source: 'local'
         };
         
         // Add to products array
         products.unshift(newProduct);
+        adminProducts.unshift(newProduct);
         
         // Save to localStorage as backup
         saveProductsToLocalStorage();
@@ -376,8 +400,18 @@ async function deleteProduct(productId) {
         if (!tableExists) {
             // Delete locally
             products = products.filter(p => p.id != productId);
+            adminProducts = adminProducts.filter(p => p.id != productId);
             saveProductsToLocalStorage();
             renderProducts();
+            
+            // تحديث لوحة الإدارة
+            if (document.getElementById('adminPanel').style.display === 'block') {
+                updateAdminStats();
+                loadAdminProducts();
+                loadFeaturedProducts();
+                loadMerchants();
+            }
+            
             showNotification('✅ تم حذف المنتج محلياً', 'success');
             return true;
         }
@@ -391,17 +425,36 @@ async function deleteProduct(productId) {
             if (error.message.includes('does not exist')) {
                 // Delete locally
                 products = products.filter(p => p.id != productId);
+                adminProducts = adminProducts.filter(p => p.id != productId);
                 saveProductsToLocalStorage();
                 renderProducts();
+                
+                // تحديث لوحة الإدارة
+                if (document.getElementById('adminPanel').style.display === 'block') {
+                    updateAdminStats();
+                    loadAdminProducts();
+                    loadFeaturedProducts();
+                    loadMerchants();
+                }
+                
                 showNotification('✅ تم حذف المنتج محلياً', 'success');
                 return true;
             }
             throw error;
         }
         
-        // Remove from local array
+        // Remove from local arrays
         products = products.filter(p => p.id != productId);
+        adminProducts = adminProducts.filter(p => p.id != productId);
         renderProducts();
+        
+        // تحديث لوحة الإدارة
+        if (document.getElementById('adminPanel').style.display === 'block') {
+            updateAdminStats();
+            loadAdminProducts();
+            loadFeaturedProducts();
+            loadMerchants();
+        }
         
         showNotification('✅ تم حذف المنتج من السحابة (حذف من الجميع)', 'success');
         
@@ -857,8 +910,18 @@ function showAdminPanel() {
     const navbar = document.querySelector('.navbar');
     if (navbar) navbar.style.display = 'none';
     
-    // Load admin data
-    renderAdminTables();
+    // إخفاء أزرار النشر الثابتة
+    const postBtn = document.getElementById('merchantPostBtn');
+    if (postBtn) postBtn.style.display = 'none';
+    
+    const createTableBtn = document.getElementById('createTableBtn');
+    if (createTableBtn) createTableBtn.style.display = 'none';
+    
+    // تحميل بيانات الإدارة
+    loadAdminData();
+    setupAdminEventListeners();
+    
+    showNotification('🎉 مرحباً بك في لوحة الإدارة', 'success');
 }
 
 function showMainSite() {
@@ -875,77 +938,550 @@ function showMainSite() {
     // Show original navbar
     const navbar = document.querySelector('.navbar');
     if (navbar) navbar.style.display = 'block';
+    
+    // إظهار أزرار النشر الثابتة
+    if (currentUser && (currentUser.type === 'merchant' || currentUser.type === 'admin')) {
+        const postBtn = document.getElementById('merchantPostBtn');
+        if (postBtn) postBtn.style.display = 'flex';
+    }
+    
+    // إعادة عرض زر إنشاء الجداول إذا لم يكن موجوداً
+    checkTableExists().then(exists => {
+        if (!exists) {
+            addCreateTableButton();
+        }
+    });
 }
 
-function logoutAdmin() {
-    if (confirm('هل تريد تسجيل الخروج من لوحة الإدارة؟')) {
-        isAdminLoggedIn = false;
+async function loadAdminData() {
+    try {
+        // تحديث الإحصائيات
+        updateAdminStats();
         
-        // If admin is current user, logout completely
-        if (currentUser && currentUser.type === 'admin') {
-            currentUser = null;
-            localStorage.removeItem('webaidea_currentUser');
-        }
+        // تحميل قائمة التجار
+        await loadMerchants();
         
-        showMainSite();
-        updateUI();
+        // تحميل جدول المنتجات
+        await loadAdminProducts();
         
-        showNotification('✅ تم تسجيل الخروج من لوحة الإدارة', 'success');
+        // تحميل المنتجات المميزة
+        await loadFeaturedProducts();
+        
+        // إعداد مستمعي الأحداث
+        setupAdminFormListeners();
+        
+        console.log('✅ تم تحميل بيانات الإدارة');
+        
+    } catch (error) {
+        console.error('❌ خطأ في تحميل بيانات الإدارة:', error);
+        showNotification('❌ فشل تحميل بيانات الإدارة', 'error');
     }
 }
 
-function switchAdminTab(tabId) {
-    // Remove active class from all tabs
-    document.querySelectorAll('.tab-link').forEach(tab => {
-        tab.classList.remove('active');
-    });
+function updateAdminStats() {
+    // تحديث إحصائيات المنتجات
+    const totalProducts = adminProducts.length;
+    const featuredProducts = adminProducts.filter(p => p.featured).length;
+    const merchants = [...new Set(adminProducts.map(p => p.merchant_id))].filter(m => m);
     
-    // Hide all tab contents
-    document.querySelectorAll('.tab-content').forEach(content => {
-        content.classList.remove('active-tab');
-    });
-    
-    // Add active class to clicked tab
-    const activeTab = document.querySelector(`[data-tab="${tabId}"]`);
-    if (activeTab) activeTab.classList.add('active');
-    
-    // Show corresponding content
-    const activeContent = document.getElementById(tabId);
-    if (activeContent) activeContent.classList.add('active-tab');
+    document.getElementById('totalProducts').textContent = totalProducts;
+    document.getElementById('featuredProducts').textContent = featuredProducts;
+    document.getElementById('totalMerchants').textContent = merchants.length;
+    document.getElementById('pendingApproval').textContent = '0'; // يمكن تعديله حسب منطق الأعمال
 }
 
-// ========== Admin Tables (Simplified) ==========
-async function renderAdminTables() {
-    // For now, just show basic info
-    const adsTable = document.querySelector('#adsTable tbody');
-    if (adsTable) {
-        adsTable.innerHTML = '';
+async function loadAdminProducts() {
+    try {
+        const tableBody = document.getElementById('productsTableBody');
+        if (!tableBody) return;
         
-        products.forEach(product => {
+        tableBody.innerHTML = '';
+        
+        adminProducts.forEach(product => {
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td>
                     <img src="${product.image_url || 'https://via.placeholder.com/50'}" 
-                         style="width: 50px; height: 50px; object-fit: cover; border-radius: 5px;">
+                         style="width: 50px; height: 50px; object-fit: cover; border-radius: 5px;"
+                         onerror="this.src='https://via.placeholder.com/50'">
                 </td>
                 <td>${product.title || 'بدون عنوان'}</td>
-                <td>${product.price || 0}</td>
+                <td>${product.price || 0} ريال</td>
                 <td>${product.merchant_id || 'غير معروف'}</td>
+                <td>
+                    <span class="user-type-badge ${product.featured ? 'admin-badge' : 'user-badge'}" style="padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.85rem;">
+                        ${product.featured ? 'مميز' : 'عادي'}
+                    </span>
+                </td>
                 <td>${product.created_at ? product.created_at.split('T')[0] : ''}</td>
                 <td>
-                    <button class="action-btn btn-remove" onclick="deleteProduct(${product.id})">
-                        <i class="fas fa-trash"></i>
-                    </button>
+                    <div class="action-buttons">
+                        <button class="action-btn btn-view" onclick="showProductDetail(${product.id})">
+                            <i class="fas fa-eye"></i> عرض
+                        </button>
+                        <button class="action-btn btn-approve" onclick="toggleFeatured(${product.id})">
+                            <i class="fas fa-crown"></i> ${product.featured ? 'إلغاء' : 'تمييز'}
+                        </button>
+                        <button class="action-btn btn-remove" onclick="deleteProduct(${product.id})">
+                            <i class="fas fa-trash"></i> حذف
+                        </button>
+                    </div>
                 </td>
             `;
-            adsTable.appendChild(row);
+            tableBody.appendChild(row);
+        });
+        
+    } catch (error) {
+        console.error('❌ خطأ في تحميل جدول المنتجات:', error);
+    }
+}
+
+async function loadMerchants() {
+    try {
+        const merchants = [...new Set(adminProducts.map(p => p.merchant_id))].filter(m => m);
+        const tableBody = document.getElementById('merchantsTableBody');
+        const selectElement = document.getElementById('adminProductMerchant');
+        
+        if (!tableBody || !selectElement) return;
+        
+        // تحديث القائمة المنسدلة
+        selectElement.innerHTML = '<option value="">اختر التاجر</option>';
+        
+        merchants.forEach(merchant => {
+            if (merchant) {
+                const option = document.createElement('option');
+                option.value = merchant;
+                option.textContent = merchant;
+                selectElement.appendChild(option);
+            }
+        });
+        
+        // تحديث جدول التجار
+        tableBody.innerHTML = '';
+        
+        merchants.forEach(merchant => {
+            if (merchant) {
+                const merchantProducts = adminProducts.filter(p => p.merchant_id === merchant);
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${merchant.split('@')[0]}</td>
+                    <td>${merchant}</td>
+                    <td>${merchantProducts.length}</td>
+                    <td>
+                        <span class="user-type-badge merchant-badge" style="padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.85rem;">نشط</span>
+                    </td>
+                    <td>${merchantProducts[0]?.created_at ? merchantProducts[0].created_at.split('T')[0] : ''}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="action-btn btn-view" onclick="viewMerchantProducts('${merchant}')">
+                                <i class="fas fa-eye"></i> المنتجات
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            }
+        });
+        
+    } catch (error) {
+        console.error('❌ خطأ في تحميل التجار:', error);
+    }
+}
+
+async function loadFeaturedProducts() {
+    try {
+        const container = document.getElementById('featuredProductsContainer');
+        if (!container) return;
+        
+        const featuredProducts = adminProducts.filter(p => p.featured);
+        
+        if (featuredProducts.length === 0) {
+            container.innerHTML = `
+                <div style="text-align: center; padding: 3rem; color: #666;">
+                    <i class="fas fa-crown" style="font-size: 3rem; margin-bottom: 1rem; color: #ccc;"></i>
+                    <h3>لا توجد منتجات مميزة حالياً</h3>
+                    <p>قم بتمييز بعض المنتجات من قسم إدارة المنتجات</p>
+                </div>
+            `;
+            return;
+        }
+        
+        container.innerHTML = '';
+        featuredProducts.forEach(product => {
+            const card = document.createElement('div');
+            card.className = 'product-card';
+            card.innerHTML = `
+                <div class="special-badge"><i class="fas fa-crown"></i> مميز</div>
+                <div class="product-image">
+                    <img src="${product.image_url || 'https://via.placeholder.com/300x200'}" 
+                         alt="${product.title}"
+                         onerror="this.src='https://via.placeholder.com/300x200?text=Error+Loading'">
+                </div>
+                <div class="product-info">
+                    <h3 class="product-title">${product.title}</h3>
+                    <p class="product-description">${(product.description || '').substring(0, 60)}...</p>
+                    <div class="product-meta">
+                        <div class="product-price">${product.price} ريال</div>
+                    </div>
+                    <div class="action-buttons" style="margin-top: 1rem;">
+                        <button class="view-btn" onclick="showProductDetail(${product.id})">
+                            <i class="fas fa-eye"></i> عرض
+                        </button>
+                        <button class="action-btn btn-remove" onclick="toggleFeatured(${product.id})" style="width: 100%; margin-top: 0.5rem;">
+                            <i class="fas fa-times"></i> إلغاء التمييز
+                        </button>
+                    </div>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+        
+    } catch (error) {
+        console.error('❌ خطأ في تحميل المنتجات المميزة:', error);
+    }
+}
+
+// دالة عرض منتجات تاجر معين
+function viewMerchantProducts(merchantEmail) {
+    const merchantProducts = adminProducts.filter(p => p.merchant_id === merchantEmail);
+    
+    if (merchantProducts.length === 0) {
+        showNotification('❌ لا توجد منتجات لهذا التاجر', 'warning');
+        return;
+    }
+    
+    // التحويل إلى علامة تبويب المنتجات وعرضها
+    switchAdminTab('productsTab');
+    
+    // تصفية الجدول لعرض منتجات التاجر فقط
+    setTimeout(() => {
+        document.getElementById('searchProducts').value = merchantEmail.split('@')[0];
+        filterProductsTable(merchantEmail.split('@')[0]);
+    }, 100);
+}
+
+// دالة تصفية جدول المنتجات
+function filterProductsTable(searchTerm) {
+    const tableBody = document.getElementById('productsTableBody');
+    if (!tableBody) return;
+    
+    const rows = tableBody.querySelectorAll('tr');
+    rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        if (text.includes(searchTerm.toLowerCase()) || !searchTerm) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+// دالة تبديل حالة التمييز
+async function toggleFeatured(productId) {
+    try {
+        const product = adminProducts.find(p => p.id == productId);
+        if (!product) return;
+        
+        const newFeaturedStatus = !product.featured;
+        
+        // تحديث في Supabase
+        if (window.webaideaSupabase) {
+            const { error } = await window.webaideaSupabase
+                .from('products')
+                .update({ featured: newFeaturedStatus })
+                .eq('id', productId);
+            
+            if (error) throw error;
+        }
+        
+        // تحديث محلياً
+        product.featured = newFeaturedStatus;
+        const mainProduct = products.find(p => p.id == productId);
+        if (mainProduct) {
+            mainProduct.featured = newFeaturedStatus;
+        }
+        
+        // تحديث الواجهة
+        updateAdminStats();
+        await loadAdminProducts();
+        await loadFeaturedProducts();
+        renderProducts(); // تحديث العرض الرئيسي
+        
+        showNotification(`✅ تم ${newFeaturedStatus ? 'تمييز' : 'إلغاء تمييز'} المنتج`, 'success');
+        
+    } catch (error) {
+        console.error('❌ خطأ في تغيير حالة التمييز:', error);
+        showNotification('❌ فشل تغيير حالة المنتج', 'error');
+    }
+}
+
+// دالة إعداد مستمعي الأحداث للإدارة
+function setupAdminEventListeners() {
+    // علامات التبويب
+    document.querySelectorAll('.tab-link').forEach(tab => {
+        tab.addEventListener('click', function() {
+            const tabId = this.getAttribute('data-tab');
+            switchAdminTab(tabId);
+        });
+    });
+    
+    // البحث في المنتجات
+    const searchInput = document.getElementById('searchProducts');
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            filterProductsTable(this.value);
         });
     }
+    
+    // السحب والإفلات للصور
+    const uploadArea = document.querySelector('.upload-area');
+    if (uploadArea) {
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#4361ee';
+            uploadArea.style.background = 'rgba(67, 97, 238, 0.05)';
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.style.borderColor = 'var(--border-color)';
+            uploadArea.style.background = 'var(--light-color)';
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = 'var(--border-color)';
+            uploadArea.style.background = 'var(--light-color)';
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                const input = document.getElementById('fileInput');
+                input.files = files;
+                handleImageUpload({ target: input });
+            }
+        });
+    }
+}
+
+// دالة إعداد مستمعي نموذج الإدارة
+function setupAdminFormListeners() {
+    // نموذج إضافة منتج جديد
+    const addProductForm = document.getElementById('adminAddProductForm');
+    if (addProductForm) {
+        addProductForm.addEventListener('submit', handleAdminAddProduct);
+    }
+}
+
+// دالة تبديل علامات التبويب
+function switchAdminTab(tabId) {
+    // إزالة النشاط من جميع علامات التبويب
+    document.querySelectorAll('.tab-link').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    
+    // إخفاء جميع محتويات علامات التبويب
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active-tab');
+    });
+    
+    // إضافة النشاط إلى علامة التبويب المحددة
+    const activeTab = document.querySelector(`[data-tab="${tabId}"]`);
+    if (activeTab) {
+        activeTab.classList.add('active');
+    }
+    
+    // إظهار محتوى علامة التبويب المحددة
+    const activeContent = document.getElementById(tabId);
+    if (activeContent) {
+        activeContent.classList.add('active-tab');
+    }
+}
+
+// ========== إدارة الصور ==========
+async function handleImageUpload(event) {
+    const files = event.target.files;
+    const maxSize = 5 * 1024 * 1024; // 5MB
+    
+    for (let file of files) {
+        if (file.size > maxSize) {
+            showNotification('❌ حجم الصورة أكبر من 5MB', 'error');
+            continue;
+        }
+        
+        if (!file.type.startsWith('image/')) {
+            showNotification('❌ الملف ليس صورة', 'error');
+            continue;
+        }
+        
+        try {
+            // ضغط الصورة
+            const compressedFile = await compressImage(file);
+            
+            // تحويل إلى Base64
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const base64Image = e.target.result;
+                uploadedImages.push({
+                    name: file.name,
+                    size: file.size,
+                    type: file.type,
+                    base64: base64Image
+                });
+                
+                // عرض المعاينة
+                displayImagePreview();
+            };
+            reader.readAsDataURL(compressedFile);
+            
+        } catch (error) {
+            console.error('❌ خطأ في معالجة الصورة:', error);
+            showNotification('❌ فشل تحميل الصورة', 'error');
+        }
+    }
+    
+    // إعادة تعيين حقل الرفع
+    event.target.value = '';
+}
+
+// دالة ضغط الصورة
+async function compressImage(file) {
+    return new Promise((resolve, reject) => {
+        new Compressor(file, {
+            quality: 0.8,
+            maxWidth: 1200,
+            maxHeight: 1200,
+            success(result) {
+                resolve(result);
+            },
+            error(err) {
+                reject(err);
+            }
+        });
+    });
+}
+
+// دالة عرض معاينة الصور
+function displayImagePreview() {
+    const previewGrid = document.getElementById('imagePreviewGrid');
+    if (!previewGrid) return;
+    
+    previewGrid.innerHTML = '';
+    
+    uploadedImages.forEach((image, index) => {
+        const previewItem = document.createElement('div');
+        previewItem.className = 'preview-item';
+        previewItem.innerHTML = `
+            <img src="${image.base64}" alt="Preview ${index + 1}">
+            <button class="remove-image" onclick="removeImage(${index})">
+                <i class="fas fa-times"></i>
+            </button>
+        `;
+        previewGrid.appendChild(previewItem);
+    });
+    
+    // تحديث رابط الصورة التلقائي
+    if (uploadedImages.length > 0) {
+        const imageUrlInput = document.getElementById('adminProductImageUrl');
+        if (imageUrlInput) {
+            imageUrlInput.value = uploadedImages[0].base64;
+        }
+    }
+}
+
+// دالة إزالة صورة
+function removeImage(index) {
+    uploadedImages.splice(index, 1);
+    displayImagePreview();
+}
+
+// دالة تحويل Base64 إلى URL يمكن استخدامه
+async function uploadImageToServer(base64Image) {
+    // في هذه النسخة المبسطة، نستخدم Base64 مباشرة
+    // في إنتاج حقيقي، يجب رفع الصورة إلى سيرفر
+    return base64Image;
+}
+
+// ========== معالجة نموذج إضافة المنتج في الإدارة ==========
+async function handleAdminAddProduct(event) {
+    event.preventDefault();
+    
+    const title = document.getElementById('adminProductTitle').value.trim();
+    const price = document.getElementById('adminProductPrice').value;
+    const description = document.getElementById('adminProductDescription').value.trim();
+    const merchant = document.getElementById('adminProductMerchant').value;
+    const contact = document.getElementById('adminProductContact').value.trim();
+    const imageUrl = document.getElementById('adminProductImageUrl').value.trim();
+    const featured = document.getElementById('adminProductFeatured').checked;
+    
+    if (!title || !price || !description || !merchant || !contact) {
+        showNotification('❌ يرجى ملء جميع الحقول المطلوبة', 'error');
+        return;
+    }
+    
+    // تحديد رابط الصورة
+    let finalImageUrl = imageUrl;
+    if (uploadedImages.length > 0 && !imageUrl) {
+        finalImageUrl = uploadedImages[0].base64;
+    } else if (!imageUrl && uploadedImages.length === 0) {
+        showNotification('❌ يرجى رفع صورة أو إدخال رابط صورة', 'error');
+        return;
+    }
+    
+    if (!confirm('هل تريد إضافة هذا المنتج؟')) return;
+    
+    // حفظ التاجر الحالي مؤقتاً
+    const originalUser = currentUser;
+    currentUser = { ...currentUser, email: merchant };
+    
+    const success = await addProductToSupabase(title, price, description, finalImageUrl, contact, featured);
+    
+    // استعادة التاجر الأصلي
+    currentUser = originalUser;
+    
+    if (success) {
+        resetAdminForm();
+        showNotification('✅ تم إضافة المنتج بنجاح', 'success');
+    }
+}
+
+// دالة إعادة تعيين نموذج الإدارة
+function resetAdminForm() {
+    document.getElementById('adminAddProductForm').reset();
+    uploadedImages = [];
+    displayImagePreview();
+}
+
+// دالة إعادة تعيين الإعدادات
+function resetSettings() {
+    document.getElementById('siteTitle').value = 'Webaidea';
+    document.getElementById('siteDescription').value = 'منصة رائدة لتجارة إلكترونية آمنة ومنظمة';
+    document.getElementById('maxFileSize').value = '5';
+    document.getElementById('productsPerPage').value = '12';
+    document.getElementById('adminEmail').value = 'msdfrrt@gmail.com';
+    showNotification('✅ تم إعادة تعيين الإعدادات', 'success');
+}
+
+// دالة حفظ الإعدادات
+function saveSettings() {
+    const settings = {
+        siteTitle: document.getElementById('siteTitle').value,
+        siteDescription: document.getElementById('siteDescription').value,
+        maxFileSize: document.getElementById('maxFileSize').value,
+        productsPerPage: document.getElementById('productsPerPage').value,
+        adminEmail: document.getElementById('adminEmail').value
+    };
+    
+    localStorage.setItem('webaidea_settings', JSON.stringify(settings));
+    showNotification('✅ تم حفظ الإعدادات بنجاح', 'success');
 }
 
 // ========== Helper Functions ==========
 function redirectToInstagram() {
     window.open('https://www.instagram.com/webaidea?igsh=ajVyNm0yZHdlMnNi&utm_source=qr', '_blank');
+}
+
+function toggleMenu() {
+    const navLinks = document.querySelector('.nav-links');
+    navLinks.classList.toggle('show');
 }
 
 // ========== Notification System ==========
@@ -1200,12 +1736,6 @@ window.addEventListener('load', () => {
         }
     }, 3000);
 });
-
-// ========== Toggle Menu Function ==========
-function toggleMenu() {
-    const navLinks = document.querySelector('.nav-links');
-    navLinks.classList.toggle('show');
-}
 
 // ========== Success Message ==========
 console.log('🎯 موقع ويب أيديا متصل بـ Supabase بنجاح!');
