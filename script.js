@@ -160,13 +160,16 @@ async function loadProducts() {
 
 // ========== Render Products ==========
 function renderProducts() {
-    const container = document.getElementById('productsContainer');
-    if (!container) return;
+    const featuredContainer = document.getElementById('featuredProductsContainerMain');
+    const regularContainer = document.getElementById('productsContainer');
     
-    container.innerHTML = '';
+    if (!featuredContainer || !regularContainer) return;
+    
+    featuredContainer.innerHTML = '';
+    regularContainer.innerHTML = '';
     
     if (products.length === 0) {
-        container.innerHTML = `
+        featuredContainer.innerHTML = `
             <div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: #666;">
                 <i class="fas fa-box-open" style="font-size: 4rem; margin-bottom: 1rem; color: #ccc;"></i>
                 <h3>لا توجد منتجات حالياً</h3>
@@ -181,54 +184,89 @@ function renderProducts() {
         return;
     }
     
-    products.forEach(product => {
-        const card = document.createElement('div');
-        card.className = 'product-card';
-        
-        // Featured badge
-        if (product.featured) {
-            card.innerHTML = `<div class="special-badge"><i class="fas fa-crown"></i> مميز</div>`;
-        }
-        
-        // Sync status badge
-        if (product.source === 'local') {
-            card.innerHTML += `
-                <div class="special-badge" style="top: 45px; background: #ff9800;">
-                    <i class="fas fa-laptop-house"></i> محلي
-                </div>
-            `;
-        }
-        
-        card.innerHTML += `
-            <div class="product-image">
-                <img src="${product.image_url || 'https://via.placeholder.com/300x200?text=No+Image'}" 
-                     alt="${product.title || 'منتج'}" 
-                     loading="lazy"
-                     onerror="this.src='https://via.placeholder.com/300x200?text=Error+Loading'">
-            </div>
-            <div class="product-info">
-                <h3 class="product-title">${product.title || 'بدون عنوان'}</h3>
-                <p class="product-description">
-                    ${(product.description || '').substring(0, 80)}${product.description && product.description.length > 80 ? '...' : ''}
-                </p>
-                <div class="product-meta">
-                    <div>
-                        <div class="product-price">${product.price || 0} ريال</div>
-                        <div class="product-merchant">
-                            <i class="fas fa-user"></i> ${product.merchant_id || 'تاجر'}
-                        </div>
-                    </div>
-                    <div class="product-date" style="font-size: 0.8rem; color: #666;">
-                        <i class="fas fa-calendar"></i> ${product.created_at ? product.created_at.split('T')[0] : ''}
-                    </div>
-                </div>
-                <button class="view-btn" onclick="showProductDetail(${product.id})">
-                    <i class="fas fa-eye"></i> عرض التفاصيل
-                </button>
+    // فرز المنتجات: المميزة أولاً
+    const sortedProducts = [...products].sort((a, b) => {
+        if (a.featured && !b.featured) return -1;
+        if (!a.featured && b.featured) return 1;
+        return 0;
+    });
+    
+    // عرض المنتجات المميزة في القسم العلوي
+    const featuredProducts = sortedProducts.filter(p => p.featured);
+    const regularProducts = sortedProducts.filter(p => !p.featured);
+    
+    // عرض المنتجات المميزة
+    featuredProducts.forEach(product => {
+        const card = createProductCard(product, true);
+        featuredContainer.appendChild(card);
+    });
+    
+    // إذا لم يكن هناك منتجات مميزة، إظهار رسالة
+    if (featuredProducts.length === 0) {
+        featuredContainer.innerHTML = `
+            <div style="grid-column: 1 / -1; text-align: center; padding: 2rem; color: #666;">
+                <i class="fas fa-crown" style="font-size: 3rem; margin-bottom: 1rem; color: #ccc;"></i>
+                <h3>لا توجد إعلانات مميزة حالياً</h3>
+                <p>يتم عرض الإعلانات المميزة هنا</p>
             </div>
         `;
-        container.appendChild(card);
+    }
+    
+    // عرض المنتجات العادية
+    regularProducts.forEach(product => {
+        const card = createProductCard(product, false);
+        regularContainer.appendChild(card);
     });
+}
+
+// ========== Create Product Card ==========
+function createProductCard(product, isFeatured) {
+    const card = document.createElement('div');
+    card.className = 'product-card';
+    
+    // Featured badge
+    if (product.featured) {
+        card.innerHTML = `<div class="special-badge"><i class="fas fa-crown"></i> مميز</div>`;
+    }
+    
+    // Sync status badge
+    if (product.source === 'local') {
+        card.innerHTML += `
+            <div class="special-badge" style="top: ${product.featured ? '45px' : '10px'}; background: #ff9800;">
+                <i class="fas fa-laptop-house"></i> محلي
+            </div>
+        `;
+    }
+    
+    card.innerHTML += `
+        <div class="product-image">
+            <img src="${product.image_url || 'https://via.placeholder.com/300x200?text=No+Image'}" 
+                 alt="${product.title || 'منتج'}" 
+                 loading="lazy"
+                 onerror="this.src='https://via.placeholder.com/300x200?text=Error+Loading'">
+        </div>
+        <div class="product-info">
+            <h3 class="product-title">${product.title || 'بدون عنوان'}</h3>
+            <p class="product-description">
+                ${(product.description || '').substring(0, 80)}${product.description && product.description.length > 80 ? '...' : ''}
+            </p>
+            <div class="product-meta">
+                <div>
+                    <div class="product-price">${product.price || 0} ريال</div>
+                    <div class="product-merchant">
+                        <i class="fas fa-user"></i> ${product.merchant_id || 'تاجر'}
+                    </div>
+                </div>
+                <div class="product-date" style="font-size: 0.8rem; color: #666;">
+                    <i class="fas fa-calendar"></i> ${product.created_at ? product.created_at.split('T')[0] : ''}
+                </div>
+            </div>
+            <button class="view-btn" onclick="showProductDetail(${product.id})">
+                <i class="fas fa-eye"></i> عرض التفاصيل
+            </button>
+        </div>
+    `;
+    return card;
 }
 
 // ========== Sample Products (Fallback) ==========
@@ -900,7 +938,7 @@ function showAdminPanel() {
     adminPanel.style.display = 'block';
     
     // Hide main site sections
-    const sectionsToHide = ['.hero', '.products-section', '.how-section', '.footer'];
+    const sectionsToHide = ['.main-image-section', '.hero', '.products-section', '.how-section', '.footer'];
     sectionsToHide.forEach(selector => {
         const element = document.querySelector(selector);
         if (element) element.style.display = 'none';
@@ -929,7 +967,7 @@ function showMainSite() {
     if (adminPanel) adminPanel.style.display = 'none';
     
     // Show main site sections
-    const sectionsToShow = ['.hero', '.products-section', '.how-section', '.footer'];
+    const sectionsToShow = ['.main-image-section', '.hero', '.products-section', '.how-section', '.footer'];
     sectionsToShow.forEach(selector => {
         const element = document.querySelector(selector);
         if (element) element.style.display = '';

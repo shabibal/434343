@@ -55,14 +55,104 @@ body::before {
     opacity: 0.6;
 }
 
+/* قسم الصورة الرئيسية */
+.main-image-section {
+    width: 100%;
+    height: 70vh;
+    position: relative;
+    overflow: hidden;
+    margin-top: 0;
+}
+
+.main-image-container {
+    width: 100%;
+    height: 100%;
+    position: relative;
+}
+
+.main-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.9);
+}
+
+.image-overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, rgba(26, 42, 108, 0.85), rgba(67, 97, 238, 0.7));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 2rem;
+    color: white;
+}
+
+.image-overlay h1 {
+    font-size: 4rem;
+    font-weight: 900;
+    margin-bottom: 0.5rem;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.3);
+}
+
+.image-overlay h2 {
+    font-size: 2.2rem;
+    font-weight: 700;
+    margin-bottom: 2rem;
+    color: #ffd700;
+}
+
+.overlay-content {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 2rem;
+    max-width: 1200px;
+    margin-top: 2rem;
+    width: 100%;
+}
+
+.overlay-item {
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(10px);
+    padding: 1.5rem;
+    border-radius: var(--radius);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    transition: var(--transition);
+}
+
+.overlay-item:hover {
+    background: rgba(255, 255, 255, 0.25);
+    transform: translateY(-5px);
+    box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+}
+
+.overlay-item i {
+    font-size: 2.5rem;
+    color: #ffd700;
+    margin-bottom: 1rem;
+    display: block;
+}
+
+.overlay-item p {
+    font-size: 1.1rem;
+    line-height: 1.6;
+    color: white;
+}
+
 /* شريط التنقل - تصميم متجاوب */
 .navbar {
-    background: white;
+    background: rgba(255, 255, 255, 0.95);
     box-shadow: 0 2px 15px rgba(0,0,0,0.1);
     position: sticky;
     top: 0;
     z-index: 1000;
     padding: 15px 0;
+    backdrop-filter: blur(10px);
 }
 
 .nav-container {
@@ -333,6 +423,10 @@ body::before {
     font-size: clamp(1.8rem, 4vw, 2.5rem);
     color: #1a2a6c;
     margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
 }
 
 .section-header p {
@@ -341,6 +435,14 @@ body::before {
     margin: 0 auto;
     font-size: clamp(0.95rem, 2vw, 1.1rem);
     line-height: 1.6;
+}
+
+.featured-products-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 30px;
+    padding: 1rem 0;
+    margin-bottom: 50px;
 }
 
 .products-container {
@@ -1289,6 +1391,27 @@ body::before {
 
 /* تحسينات للشاشات الصغيرة */
 @media (max-width: 768px) {
+    .main-image-section {
+        height: 50vh;
+    }
+    
+    .image-overlay h1 {
+        font-size: 2.5rem;
+    }
+    
+    .image-overlay h2 {
+        font-size: 1.5rem;
+    }
+    
+    .overlay-content {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+    
+    .overlay-item {
+        padding: 1rem;
+    }
+    
     .nav-links {
         display: none;
         flex-direction: column;
@@ -1450,6 +1573,18 @@ body::before {
 }
 
 @media (max-width: 480px) {
+    .main-image-section {
+        height: 40vh;
+    }
+    
+    .image-overlay h1 {
+        font-size: 2rem;
+    }
+    
+    .image-overlay h2 {
+        font-size: 1.2rem;
+    }
+    
     .hero h1 {
         font-size: 1.8rem;
     }
@@ -1570,6 +1705,10 @@ body::before {
     .products-container {
         grid-template-columns: repeat(4, 1fr);
     }
+    
+    .featured-products-container {
+        grid-template-columns: repeat(4, 1fr);
+    }
 }
 
 /* تحسينات للوضع الداكن */
@@ -1592,6 +1731,10 @@ body::before {
     
     .navbar, .product-card, .step, .modal-content, .admin-panel {
         background: #2d2d2d;
+    }
+    
+    .main-image {
+        filter: brightness(0.7);
     }
     
     .footer {
