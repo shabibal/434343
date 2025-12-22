@@ -12,8 +12,8 @@ const firebaseConfig = {
   projectId: "webaidea-2",
   storageBucket: "webaidea-2.firebasestorage.app",
   messagingSenderId: "458079898672",
-  appId: "1:458079898672:web:75a1a6f07621b6587571f5",
-  measurementId: "G-TPP1RQTFJD"
+  appId: "1:458079898672:web:567f77a38500c2167571f5",
+  measurementId: "G-ER4MEZ5K28"
 };
 
 // Initialize Firebase
