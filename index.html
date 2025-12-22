@@ -7,7 +7,97 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" href="https://www.gstatic.com/images/branding/googlelogo/1x/googlelogo_color_150x54dp.png">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics-compat.js"></script>
+    
+    <style>
+        /* أنماط مؤقتة لزر Google */
+        .btn-google {
+            background: white;
+            color: #333;
+            border: 1px solid #ddd;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            justify-content: center;
+            margin: 10px 0;
+            transition: all 0.3s;
+        }
+        .btn-google:hover {
+            background: #f8f9fa;
+            border-color: #ccc;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .btn-google img {
+            border-radius: 2px;
+            width: 20px;
+            height: 20px;
+        }
+        
+        /* معلومات المستخدم */
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: white;
+            display: none;
+        }
+        .user-info img {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+        .user-info span {
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        
+        /* حالة المزامنة */
+        .sync-status {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: #4361ee;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .sync-status.syncing {
+            background: #ffb300;
+            animation: pulse 1.5s infinite;
+        }
+        .sync-status.error {
+            background: #dc3545;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
+    </style>
 </head>
 <body>
     <!-- شريط التنقل العلوي -->
@@ -16,7 +106,6 @@
             <a href="index.html" class="logo">Webaidea</a>
             <div class="nav-links">
                 <a href="#products">المنتجات</a>
-                <a href="#blog">المدونة</a>
                 <a href="javascript:void(0);" onclick="showWishlist()">
                     <i class="fas fa-heart"></i> المفضلة
                     <span id="wishlistCount" class="notification-badge" style="display: none;">0</span>
@@ -25,18 +114,28 @@
                 <a href="javascript:void(0);" class="btn-contact" onclick="redirectToInstagram()">
                     <i class="fas fa-bullhorn"></i> التواصل لنشر إعلانك
                 </a>
+                
+                <!-- معلومات المستخدم -->
+                <div id="userInfo" class="user-info">
+                    <i class="fas fa-user-circle"></i>
+                    <span id="userName"></span>
+                </div>
+                
                 <!-- زر تسجيل الدخول الرئيسي -->
-                <a href="javascript:void(0);" class="login-btn" onclick="openAuthModal()">
+                <a href="login.html" class="login-btn">
                     <i class="fas fa-user"></i> تسجيل دخول
                 </a>
+                
                 <!-- زر دخول الإدارة -->
                 <a href="javascript:void(0);" id="adminDashboardBtn" class="admin-dashboard-btn" style="display: none;" onclick="showAdminPanel()">
                     <i class="fas fa-cogs"></i> لوحة الإدارة
                 </a>
+                
                 <!-- زر لوحة التاجر -->
                 <a href="javascript:void(0);" id="merchantPanelBtn" class="merchant-panel-btn" style="display: none;" onclick="showMerchantPanel()">
                     <i class="fas fa-store"></i> لوحة التاجر
                 </a>
+                
                 <!-- زر الخروج -->
                 <a href="javascript:void(0);" id="logoutBtn" class="logout-btn" style="display: none;" onclick="logoutUser()">
                     <i class="fas fa-sign-out-alt"></i> تسجيل خروج
@@ -72,7 +171,7 @@
                     </div>
                     <div class="overlay-item">
                         <i class="fas fa-robot"></i>
-                        <p>مساعد ذكي لتطوير تجارتك<br>باستخدام الذكاء الاصطناعي</p>
+                        <p>مساعد ذكي خارق<br>باستخدام الذكاء الاصطناعي المتطور</p>
                     </div>
                 </div>
             </div>
@@ -90,7 +189,7 @@
                     اطلع نشر إعلان <i class="fab fa-instagram"></i>
                 </a>
                 <a href="javascript:void(0);" class="btn btn-primary" onclick="toggleAIChat()">
-                    <i class="fas fa-robot"></i> مساعد الذكاء
+                    <i class="fas fa-robot"></i> مساعد الذكاء الخارق
                 </a>
             </div>
         </div>
@@ -118,17 +217,6 @@
         </div>
     </section>
 
-    <!-- قسم المدونة -->
-    <section id="blog" class="blog-section">
-        <div class="section-header">
-            <h2><i class="fas fa-newspaper"></i> المدونة والنصائح</h2>
-            <p>تعلم من خبراء التجارة الإلكترونية ونصائح لتطوير أعمالك</p>
-        </div>
-        <div class="blog-container" id="blogContainer">
-            <!-- مقالات المدونة تظهر هنا -->
-        </div>
-    </section>
-
     <!-- قسم كيفية العمل -->
     <section id="how-it-works" class="how-section">
         <h2>كيف تعمل المنصة؟</h2>
@@ -136,22 +224,22 @@
             <div class="step">
                 <div class="step-icon">1</div>
                 <h3>انشاء حساب</h3>
-                <p>سجل في الموقع ببياناتك الأساسية.</p>
+                <p>سجل في الموقع كـ مستخدم عادي.</p>
             </div>
             <div class="step">
                 <div class="step-icon">2</div>
-                <h3>التواصل لطلب النشر</h3>
-                <p>تواصل مع الإدارة عبر الإنستجرام.</p>
+                <h3>تواصل مع الإدارة</h3>
+                <p>تواصل معنا عبر إنستجرام لطلب التحول إلى تاجر.</p>
             </div>
             <div class="step">
                 <div class="step-icon">3</div>
                 <h3>انتظار الموافقة</h3>
-                <p>ستقوم الإدارة بمراجعة طلبك.</p>
+                <p>ستقوم الإدارة بمراجعة طلبك والرد عليك.</p>
             </div>
             <div class="step">
                 <div class="step-icon">4</div>
                 <h3>بدء النشر</h3>
-                <p>إضافة منتجاتك وعرضها للجميع.</p>
+                <p>بعد الموافقة، يمكنك إضافة منتجاتك وعرضها للجميع.</p>
             </div>
         </div>
     </section>
@@ -162,7 +250,7 @@
             <div class="footer-logo">Webaidea</div>
             <p>منصة رائدة لتجارة إلكترونية آمنة ومنظمة.</p>
             <div class="footer-links">
-                <a href="#"><i class="fab fa-instagram"></i></a>
+                <a href="javascript:void(0);" onclick="redirectToInstagram()"><i class="fab fa-instagram"></i></a>
                 <a href="#"><i class="fab fa-twitter"></i></a>
                 <a href="#"><i class="fab fa-facebook"></i></a>
                 <a href="#"><i class="fab fa-youtube"></i></a>
@@ -171,25 +259,38 @@
         </div>
     </footer>
 
-    <!-- مساعد الذكاء الاصطناعي -->
+    <!-- مساعد الذكاء الاصطناعي الخارق -->
     <div class="ai-assistant">
         <button class="ai-toggle" onclick="toggleAIChat()">
             <i class="fas fa-robot"></i>
+            <span class="ai-notification" id="aiNotification" style="display: none;">!</span>
         </button>
         <div class="ai-chat" id="aiChat">
             <div class="ai-header">
-                <h3><i class="fas fa-robot"></i> مساعد ويب أيديا</h3>
+                <h3><i class="fas fa-robot"></i> مساعد ويب أيديا الخارق</h3>
                 <button onclick="toggleAIChat()" style="background: none; border: none; color: white; cursor: pointer;">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
             <div class="ai-messages" id="aiMessages">
-                <div class="ai-message bot">
-                    <p>مرحباً! أنا مساعد ويب أيديا الذكي. كيف يمكنني مساعدتك اليوم؟</p>
-                </div>
+                <!-- الرسائل تظهر هنا -->
+            </div>
+            <div class="ai-tools">
+                <button class="ai-tool-btn" onclick="AITools.quickQuestion('كيف أبدأ متجر إلكتروني؟')">
+                    <i class="fas fa-store"></i> بداية متجر
+                </button>
+                <button class="ai-tool-btn" onclick="AITools.quickQuestion('ما هي أفضل استراتيجية تسويق؟')">
+                    <i class="fas fa-bullhorn"></i> تسويق
+                </button>
+                <button class="ai-tool-btn" onclick="AITools.quickQuestion('كيف أحسب سعر المنتج؟')">
+                    <i class="fas fa-calculator"></i> حساب سعر
+                </button>
+                <button class="ai-tool-btn" onclick="AITools.quickQuestion('كيف أصبح تاجراً؟')">
+                    <i class="fas fa-user-tie"></i> كيف أصبح تاجراً؟
+                </button>
             </div>
             <div class="ai-input">
-                <input type="text" id="aiInput" placeholder="اكتب سؤالك هنا..." onkeypress="handleAIKeyPress(event)">
+                <input type="text" id="aiInput" placeholder="اكتب سؤالك هنا... (اضغط Enter للإرسال)" onkeypress="handleAIKeyPress(event)">
                 <button onclick="sendAIMessage()"><i class="fas fa-paper-plane"></i></button>
             </div>
         </div>
@@ -215,11 +316,22 @@
                 </div>
                 <div class="form-group" id="userTypeField" style="display: none;">
                     <label for="userType">نوع الحساب</label>
-                    <select id="userType">
+                    <select id="userType" disabled>
                         <option value="user">مستخدم عادي</option>
-                        <option value="merchant">تاجر</option>
                     </select>
+                    <small style="color: #666; font-size: 0.85rem; display: block; margin-top: 5px;">
+                        <i class="fas fa-info-circle"></i> لتصبح تاجراً، يرجى التواصل مع الإدارة عبر إنستجرام @webaidea
+                    </small>
                 </div>
+                
+                <!-- زر تسجيل الدخول بحساب Google -->
+                <div id="googleAuthContainer"></div>
+                
+                <!-- فاصل -->
+                <div class="auth-separator" style="display: none;" id="authSeparator">
+                    <span>أو</span>
+                </div>
+                
                 <button type="submit" class="btn-submit" id="submitBtn">دخول</button>
                 <div class="switch-mode">
                     <span id="switchText">ليس لديك حساب؟</span>
@@ -321,6 +433,9 @@
                     <button class="btn btn-secondary" onclick="showMainSite()">
                         <i class="fas fa-arrow-left"></i> العودة للموقع
                     </button>
+                    <button class="btn btn-firebase-sync" onclick="syncAllDataWithFirebase()">
+                        <i class="fas fa-sync-alt"></i> مزامنة مع Firebase
+                    </button>
                 </div>
                 
                 <div class="admin-stats">
@@ -339,6 +454,30 @@
                     <div class="stat-card">
                         <div class="stat-number" id="totalUsers">0</div>
                         <div class="stat-label">المستخدمين</div>
+                    </div>
+                </div>
+                
+                <!-- إحصائيات Firebase -->
+                <div class="firebase-stats">
+                    <div class="firebase-stat">
+                        <i class="fas fa-fire"></i>
+                        <span class="count" id="firebaseStatus">نشط</span>
+                        <span class="label">حالة Firebase</span>
+                    </div>
+                    <div class="firebase-stat">
+                        <i class="fas fa-database"></i>
+                        <span class="count" id="firebaseProducts">0</span>
+                        <span class="label">منتج في السحابة</span>
+                    </div>
+                    <div class="firebase-stat">
+                        <i class="fas fa-users"></i>
+                        <span class="count" id="firebaseUsers">0</span>
+                        <span class="label">مستخدم في السحابة</span>
+                    </div>
+                    <div class="firebase-stat">
+                        <i class="fas fa-sign-in-alt"></i>
+                        <span class="count" id="firebaseActive">0</span>
+                        <span class="label">مستخدم نشط</span>
                     </div>
                 </div>
             </div>
@@ -360,6 +499,9 @@
                 <button class="tab-link" data-tab="reviewsTab">
                     <i class="fas fa-star"></i> التقييمات
                 </button>
+                <button class="tab-link" data-tab="firebaseTab">
+                    <i class="fas fa-fire"></i> إدارة Firebase
+                </button>
                 <button class="tab-link" data-tab="settingsTab">
                     <i class="fas fa-cog"></i> الإعدادات
                 </button>
@@ -374,7 +516,7 @@
                             <input type="text" id="searchProducts" placeholder="بحث عن منتج...">
                             <i class="fas fa-search"></i>
                         </div>
-                        <button class="action-btn btn-view" onclick="openAddProductModal()">
+                        <button class="action-btn btn-view" onclick="openMerchantAdModal()">
                             <i class="fas fa-plus"></i> إضافة منتج
                         </button>
                     </div>
@@ -384,6 +526,7 @@
                     <table class="admin-table" id="productsTable">
                         <thead>
                             <tr>
+                                <th>المصدر</th>
                                 <th>الصورة</th>
                                 <th>اسم المنتج</th>
                                 <th>السعر</th>
@@ -429,6 +572,9 @@
                         <button class="action-btn btn-approve" onclick="loadAllUsers()">
                             <i class="fas fa-sync-alt"></i> تحديث القائمة
                         </button>
+                        <button class="action-btn btn-view" onclick="syncFirebaseUsers()">
+                            <i class="fas fa-fire"></i> مزامنة Firebase
+                        </button>
                     </div>
                     <div class="search-box">
                         <input type="text" id="searchUsers" placeholder="بحث عن مستخدم...">
@@ -443,6 +589,7 @@
                                 <th>الاسم</th>
                                 <th>البريد الإلكتروني</th>
                                 <th>نوع الحساب</th>
+                                <th>المصدر</th>
                                 <th>تاريخ التسجيل</th>
                                 <th>عدد المنتجات</th>
                                 <th>الحالة</th>
@@ -459,7 +606,7 @@
             <div id="offersTab" class="tab-content">
                 <h3><i class="fas fa-tag"></i> العروض والخصومات</h3>
                 <div style="margin-bottom: 1.5rem;">
-                    <button class="btn btn-primary" onclick="openAdminAddOfferModal()">
+                    <button class="btn btn-primary" onclick="openAddOfferModal()">
                         <i class="fas fa-plus"></i> إضافة عرض جديد
                     </button>
                 </div>
@@ -486,6 +633,89 @@
                             <!-- التقييمات تظهر هنا -->
                         </tbody>
                     </table>
+                </div>
+            </div>
+            
+            <div id="firebaseTab" class="tab-content">
+                <h3><i class="fas fa-fire"></i> إدارة Firebase</h3>
+                
+                <div class="firebase-admin-panel">
+                    <div style="margin-bottom: 2rem;">
+                        <h4><i class="fas fa-info-circle"></i> معلومات Firebase</h4>
+                        <div style="background: #f8f9fa; padding: 1rem; border-radius: 8px; margin-top: 1rem;">
+                            <p><strong>حالة الاتصال:</strong> <span id="firebaseConnectionStatus" style="color: #28a745;">● متصل</span></p>
+                            <p><strong>مشروع:</strong> webaidea-2</p>
+                            <p><strong>رقم المشروع:</strong> 458079898672</p>
+                            <p><strong>تاريخ التهيئة:</strong> <span id="firebaseInitTime">-</span></p>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 2rem;">
+                        <h4><i class="fas fa-database"></i> مزامنة البيانات</h4>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;">
+                            <button class="btn btn-primary" onclick="syncAllDataWithFirebase()">
+                                <i class="fas fa-sync-alt"></i> مزامنة الكل
+                            </button>
+                            <button class="btn btn-secondary" onclick="syncProductsToFirebase()">
+                                <i class="fas fa-box"></i> مزامنة المنتجات
+                            </button>
+                            <button class="btn btn-secondary" onclick="syncUsersToFirebase()">
+                                <i class="fas fa-users"></i> مزامنة المستخدمين
+                            </button>
+                            <button class="btn btn-secondary" onclick="syncWishlistsToFirebase()">
+                                <i class="fas fa-heart"></i> مزامنة المفضلة
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 2rem;">
+                        <h4><i class="fas fa-download"></i> نسخ احتياطي</h4>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+                            <button class="btn btn-success" onclick="downloadFirebaseBackup()">
+                                <i class="fas fa-download"></i> تنزيل نسخة احتياطية
+                            </button>
+                            <button class="btn btn-warning" onclick="uploadFirebaseBackup()">
+                                <i class="fas fa-upload"></i> استعادة نسخة احتياطية
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 2rem;">
+                        <h4><i class="fas fa-cogs"></i> أدوات متقدمة</h4>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;">
+                            <button class="btn btn-info" onclick="addDefaultAdminToFirebase()">
+                                <i class="fas fa-user-shield"></i> إضافة مدير افتراضي
+                            </button>
+                            <button class="btn btn-danger" onclick="clearFirebaseCache()">
+                                <i class="fas fa-trash"></i> مسح ذاكرة التخزين
+                            </button>
+                            <button class="btn btn-warning" onclick="testFirebaseConnection()">
+                                <i class="fas fa-wifi"></i> اختبار الاتصال
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h4><i class="fas fa-chart-bar"></i> إحصائيات الاستخدام</h4>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                            <div style="background: #e3f2fd; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #1976d2;" id="statProducts">0</div>
+                                <div>منتج في Firebase</div>
+                            </div>
+                            <div style="background: #f3e5f5; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #7b1fa2;" id="statUsers">0</div>
+                                <div>مستخدم في Firebase</div>
+                            </div>
+                            <div style="background: #e8f5e9; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #388e3c;" id="statWishlists">0</div>
+                                <div>عنصر في المفضلة</div>
+                            </div>
+                            <div style="background: #fff3e0; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #f57c00;" id="statReviews">0</div>
+                                <div>تقييم في Firebase</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
             
@@ -518,6 +748,22 @@
                         <input type="email" id="adminEmail" value="msdfrrt@gmail.com">
                     </div>
                     
+                    <div class="form-group">
+                        <label for="firebaseEnabled">تفعيل Firebase</label>
+                        <input type="checkbox" id="firebaseEnabled" checked>
+                        <small style="color: #666; display: block; margin-top: 5px;">
+                            تفعيل نظام Firebase للتخزين السحابي والمزامنة
+                        </small>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="googleAuthEnabled">تفعيل تسجيل الدخول بـ Google</label>
+                        <input type="checkbox" id="googleAuthEnabled" checked>
+                        <small style="color: #666; display: block; margin-top: 5px;">
+                            السماح للمستخدمين بتسجيل الدخول بحساب Google
+                        </small>
+                    </div>
+                    
                     <div class="form-actions">
                         <button type="button" class="btn-cancel" onclick="resetSettings()">إعادة تعيين</button>
                         <button type="button" class="btn-save" onclick="saveSettings()">
@@ -542,6 +788,9 @@
                     </h2>
                     <button class="btn btn-secondary" onclick="showMainSite()">
                         <i class="fas fa-arrow-left"></i> العودة للموقع
+                    </button>
+                    <button class="btn btn-firebase-sync" onclick="syncMerchantData()">
+                        <i class="fas fa-sync-alt"></i> مزامنة بياناتي
                     </button>
                 </div>
                 
@@ -620,21 +869,30 @@
                 <button class="tab-link" data-tab="merchantReportsTab">
                     <i class="fas fa-chart-bar"></i> تقاريري
                 </button>
+                <button class="tab-link" data-tab="merchantFirebaseTab">
+                    <i class="fas fa-fire"></i> بياناتي السحابية
+                </button>
             </div>
             
             <!-- محتوى علامات التبويب -->
             <div id="merchantProductsTab" class="tab-content active-tab">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                     <h3><i class="fas fa-box"></i> إدارة منتجاتي</h3>
-                    <button class="btn btn-primary" onclick="openMerchantAddProductModal()">
-                        <i class="fas fa-plus"></i> إضافة منتج جديد
-                    </button>
+                    <div style="display: flex; gap: 1rem;">
+                        <button class="btn btn-primary" onclick="openMerchantAddProductModal()">
+                            <i class="fas fa-plus"></i> إضافة منتج جديد
+                        </button>
+                        <button class="btn btn-secondary" onclick="syncMerchantProducts()">
+                            <i class="fas fa-sync-alt"></i> مزامنة
+                        </button>
+                    </div>
                 </div>
                 
                 <div class="table-container">
                     <table class="admin-table">
                         <thead>
                             <tr>
+                                <th>المصدر</th>
                                 <th>الصورة</th>
                                 <th>اسم المنتج</th>
                                 <th>السعر</th>
@@ -713,14 +971,94 @@
                     </div>
                 </div>
             </div>
+            
+            <div id="merchantFirebaseTab" class="tab-content">
+                <h3><i class="fas fa-fire"></i> بياناتي السحابية</h3>
+                
+                <div class="firebase-merchant-panel">
+                    <div style="margin-bottom: 2rem;">
+                        <h4><i class="fas fa-user"></i> معلومات حسابي</h4>
+                        <div style="background: #f8f9fa; padding: 1rem; border-radius: 8px; margin-top: 1rem;">
+                            <p><strong>البريد الإلكتروني:</strong> <span id="merchantEmail">-</span></p>
+                            <p><strong>معرف المستخدم:</strong> <span id="merchantUID">-</span></p>
+                            <p><strong>تاريخ التسجيل:</strong> <span id="merchantJoinDate">-</span></p>
+                            <p><strong>حالة الحساب:</strong> <span id="merchantStatus" style="color: #28a745;">● نشط</span></p>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 2rem;">
+                        <h4><i class="fas fa-database"></i> إحصائيات السحابة</h4>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                            <div style="background: #e3f2fd; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #1976d2;" id="merchantCloudProducts">0</div>
+                                <div>منتج في السحابة</div>
+                            </div>
+                            <div style="background: #f3e5f5; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #7b1fa2;" id="merchantCloudReviews">0</div>
+                                <div>تقييم في السحابة</div>
+                            </div>
+                            <div style="background: #e8f5e9; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #388e3c;" id="merchantCloudViews">0</div>
+                                <div>مشاهدة في السحابة</div>
+                            </div>
+                            <div style="background: #fff3e0; padding: 1rem; border-radius: 8px; text-align: center;">
+                                <div style="font-size: 2rem; font-weight: bold; color: #f57c00;" id="merchantCloudLikes">0</div>
+                                <div>إعجاب في السحابة</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 2rem;">
+                        <h4><i class="fas fa-sync-alt"></i> أدوات المزامنة</h4>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;">
+                            <button class="btn btn-primary" onclick="syncMerchantData()">
+                                <i class="fas fa-sync-alt"></i> مزامنة الكل
+                            </button>
+                            <button class="btn btn-secondary" onclick="uploadMerchantProducts()">
+                                <i class="fas fa-upload"></i> رفع منتجاتي
+                            </button>
+                            <button class="btn btn-secondary" onclick="downloadMerchantData()">
+                                <i class="fas fa-download"></i> تنزيل بياناتي
+                            </button>
+                            <button class="btn btn-info" onclick="refreshMerchantStats()">
+                                <i class="fas fa-redo"></i> تحديث الإحصائيات
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h4><i class="fas fa-shield-alt"></i> أمان الحساب</h4>
+                        <div style="background: #fff8e1; padding: 1rem; border-radius: 8px; margin-top: 1rem;">
+                            <p><i class="fas fa-info-circle" style="color: #ff9800;"></i> بياناتك محفوظة بشكل آمن في سحابة Firebase</p>
+                            <p style="margin-top: 0.5rem; font-size: 0.9rem;">
+                                يمكنك الوصول إلى بياناتك من أي جهاز باستخدام نفس حساب Google أو البريد الإلكتروني
+                            </p>
+                            <div style="margin-top: 1rem;">
+                                <button class="btn btn-warning" onclick="changeMerchantPassword()">
+                                    <i class="fas fa-key"></i> تغيير كلمة المرور
+                                </button>
+                                <button class="btn btn-outline-secondary" onclick="exportMerchantData()" style="margin-left: 10px;">
+                                    <i class="fas fa-file-export"></i> تصدير بياناتي
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
-    <!-- Supabase CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    
     <!-- مكتبة ضغط الصور -->
     <script src="https://cdn.jsdelivr.net/npm/compressorjs@1.1.1/dist/compressor.min.js"></script>
+    
+    <!-- تهيئة Firebase -->
+    <script src="firebase-init.js"></script>
+    
+    <!-- تكوين Firebase -->
+    <script src="firebase-config.js"></script>
+    
+    <!-- تحميل سكريبت الذكاء الاصطناعي الخارق -->
+    <script src="super-ai-pro.js"></script>
     
     <!-- تحميل سكريبت الموقع -->
     <script src="script.js"></script>
@@ -737,6 +1075,316 @@
             window.open('https://www.instagram.com/webaidea?igsh=ajVyNm0yZHdlMnNi&utm_source=qr', '_blank');
         }
         
+        // إضافة زر Google عند فتح نافذة المصادقة
+        function addGoogleAuthButton() {
+            const authModal = document.getElementById('authModal');
+            if (!authModal) return;
+            
+            const googleBtn = document.createElement('div');
+            googleBtn.id = 'googleAuthButton';
+            googleBtn.innerHTML = `
+                <button type="button" class="btn-google" onclick="signInWithGoogle()">
+                    <img src="https://www.google.com/favicon.ico" width="20" height="20">
+                    تسجيل الدخول بحساب Google
+                </button>
+            `;
+            
+            const authForm = document.getElementById('authForm');
+            const submitBtn = authForm.querySelector('.btn-submit');
+            
+            if (submitBtn) {
+                // إضافة زر Google قبل زر الإرسال
+                authForm.insertBefore(googleBtn, submitBtn);
+                
+                // إظهار الفاصل
+                const separator = document.getElementById('authSeparator');
+                if (separator) {
+                    separator.style.display = 'flex';
+                }
+            }
+        }
+        
+        // دالة تسجيل الدخول بحساب Google
+        async function signInWithGoogle() {
+            try {
+                showNotification('🔄 جارٍ تسجيل الدخول بحساب Google...', 'info');
+                
+                if (typeof firebase !== 'undefined') {
+                    const provider = new firebase.auth.GoogleAuthProvider();
+                    const result = await firebase.auth().signInWithPopup(provider);
+                    
+                    const user = result.user;
+                    showNotification('✅ تم تسجيل الدخول بنجاح!', 'success');
+                    
+                    // إغلاق نافذة المصادقة
+                    closeModal();
+                    
+                    return user;
+                } else {
+                    showNotification('❌ خدمة Google غير متاحة حالياً', 'error');
+                }
+            } catch (error) {
+                console.error('❌ خطأ في تسجيل الدخول بـ Google:', error);
+                showNotification('❌ فشل تسجيل الدخول بحساب Google', 'error');
+            }
+        }
+        
+        // تحديث معلومات المستخدم في شريط التنقل
+        function updateUserInfo() {
+            const userInfo = document.getElementById('userInfo');
+            const userName = document.getElementById('userName');
+            const currentUser = JSON.parse(localStorage.getItem('currentUser') || localStorage.getItem('webaidea_currentUser') || 'null');
+            
+            if (currentUser && userInfo && userName) {
+                userName.textContent = currentUser.name || currentUser.email;
+                userInfo.style.display = 'flex';
+                
+                // إذا كان لديه صورة
+                if (currentUser.photoURL) {
+                    userInfo.innerHTML = `
+                        <img src="${currentUser.photoURL}" alt="${currentUser.name}">
+                        <span>${currentUser.name}</span>
+                    `;
+                }
+            } else if (userInfo) {
+                userInfo.style.display = 'none';
+            }
+        }
+        
+        // إضافة مستخدم إداري افتراضي إلى Firebase
+        async function addDefaultAdminToFirebase() {
+            try {
+                if (typeof firebase === 'undefined') {
+                    showNotification('❌ Firebase غير متاح', 'error');
+                    return;
+                }
+                // السماح فقط إذا كان هناك مستخدم مسجل دخولاً
+                const authUser = firebase.auth().currentUser;
+                if (!authUser) {
+                    showNotification('ℹ️ سجّل الدخول كمدير لإضافة مدير افتراضي', 'info');
+                    return;
+                }
+                
+                showNotification('🔄 جاري إضافة المستخدم الإداري...', 'info');
+                
+                const adminData = {
+                    email: 'msdfrrt@gmail.com',
+                    name: 'مدير النظام',
+                    type: 'admin',
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    isActive: true,
+                    lastLogin: firebase.firestore.FieldValue.serverTimestamp()
+                };
+                
+                // البحث عن المستخدم
+                const snapshot = await firebase.firestore()
+                    .collection('users')
+                    .where('email', '==', 'msdfrrt@gmail.com')
+                    .get();
+                
+                if (snapshot.empty) {
+                    // إنشاء مستخدم جديد
+                    await firebase.firestore().collection('users').add(adminData);
+                    showNotification('✅ تم إضافة المستخدم الإداري إلى Firebase', 'success');
+                } else {
+                    showNotification('ℹ️ المستخدم الإداري موجود بالفعل', 'info');
+                }
+                
+            } catch (error) {
+                console.error('❌ خطأ في إضافة المستخدم الإداري:', error);
+                showNotification('❌ فشل إضافة المستخدم الإداري', 'error');
+            }
+        }
+        
+        // مزامنة جميع البيانات مع Firebase
+        async function syncAllDataWithFirebase() {
+            try {
+                showNotification('🔄 جاري مزامنة جميع البيانات مع Firebase...', 'info');
+                
+                if (typeof firebase === 'undefined') {
+                    throw new Error('Firebase غير متاح');
+                }
+                
+                // تحديث حالة الزر
+                const syncBtn = document.querySelector('.btn-firebase-sync');
+                if (syncBtn) {
+                    syncBtn.classList.add('syncing');
+                    syncBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري المزامنة...';
+                }
+                
+                // مزامنة المنتجات
+                await syncProductsToFirebase();
+                
+                // مزامنة المستخدمين
+                await syncUsersToFirebase();
+                
+                // مزامنة المفضلة
+                await syncWishlistsToFirebase();
+                
+                // تحديث حالة الزر
+                if (syncBtn) {
+                    syncBtn.classList.remove('syncing');
+                    syncBtn.innerHTML = '<i class="fas fa-sync-alt"></i> مزامنة مع Firebase';
+                }
+                
+                showNotification('✅ تمت مزامنة جميع البيانات بنجاح', 'success');
+                
+            } catch (error) {
+                console.error('❌ خطأ في مزامنة البيانات:', error);
+                showNotification('❌ فشل في مزامنة البيانات', 'error');
+                
+                const syncBtn = document.querySelector('.btn-firebase-sync');
+                if (syncBtn) {
+                    syncBtn.classList.remove('syncing');
+                    syncBtn.innerHTML = '<i class="fas fa-sync-alt"></i> مزامنة مع Firebase';
+                }
+            }
+        }
+        
+        // دالة مزامنة المنتجات
+        async function syncProductsToFirebase() {
+            try {
+                const products = JSON.parse(localStorage.getItem('webaidea_products') || '[]');
+                
+                for (const product of products) {
+                    if (product.source !== 'firebase') {
+                        // حفظ المنتج في Firebase
+                        await saveProductToFirebase(product);
+                    }
+                }
+                
+                console.log('✅ تمت مزامنة المنتجات مع Firebase');
+                
+            } catch (error) {
+                console.error('❌ خطأ في مزامنة المنتجات:', error);
+                throw error;
+            }
+        }
+        
+        // دالة مزامنة المستخدمين
+        async function syncUsersToFirebase() {
+            try {
+                const users = JSON.parse(localStorage.getItem('webaidea_users') || '[]');
+                
+                for (const user of users) {
+                    // البحث عن المستخدم في Firebase
+                    const snapshot = await firebase.firestore()
+                        .collection('users')
+                        .where('email', '==', user.email)
+                        .get();
+                    
+                    if (snapshot.empty && user.email) {
+                        // إنشاء مستخدم جديد في Firebase
+                        await firebase.firestore().collection('users').add({
+                            email: user.email,
+                            name: user.name,
+                            type: user.type || 'user',
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                            isActive: true
+                        });
+                    }
+                }
+                
+                console.log('✅ تمت مزامنة المستخدمين مع Firebase');
+                
+            } catch (error) {
+                console.error('❌ خطأ في مزامنة المستخدمين:', error);
+                throw error;
+            }
+        }
+        
+        // دالة مزامنة المفضلة
+        async function syncWishlistsToFirebase() {
+            try {
+                const wishlist = JSON.parse(localStorage.getItem('webaidea_wishlist') || '[]');
+                const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+                
+                if (currentUser && currentUser.uid) {
+                    // مسح المفضلة القديمة
+                    const snapshot = await firebase.firestore()
+                        .collection('wishlist')
+                        .where('user_id', '==', currentUser.uid)
+                        .get();
+                    
+                    const batch = firebase.firestore().batch();
+                    snapshot.docs.forEach(doc => {
+                        batch.delete(doc.ref);
+                    });
+                    await batch.commit();
+                    
+                    // إضافة العناصر الجديدة
+                    for (const product of wishlist) {
+                        await firebase.firestore().collection('wishlist').add({
+                            user_id: currentUser.uid,
+                            product_id: product.id,
+                            added_at: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    }
+                    
+                    console.log('✅ تمت مزامنة المفضلة مع Firebase');
+                }
+                
+            } catch (error) {
+                console.error('❌ خطأ في مزامنة المفضلة:', error);
+                throw error;
+            }
+        }
+        
+        // حفظ المنتج في Firebase
+        async function saveProductToFirebase(product) {
+            try {
+                const productData = {
+                    title: product.title,
+                    description: product.description,
+                    price: product.price,
+                    merchant_id: product.merchant_id,
+                    merchant_name: product.merchant_name,
+                    contact: product.contact,
+                    image_url: product.image_url,
+                    featured: product.featured || false,
+                    status: product.status || 'active',
+                    created_at: firebase.firestore.FieldValue.serverTimestamp(),
+                    updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+                    views: product.views || 0,
+                    likes: product.likes || 0
+                };
+                
+                const docRef = await firebase.firestore().collection('products').add(productData);
+                console.log('✅ تم حفظ المنتج في Firebase:', docRef.id);
+                
+                // تحديث المعرف في البيانات المحلية
+                product.id = docRef.id;
+                product.source = 'firebase';
+                
+            } catch (error) {
+                console.error('❌ خطأ في حفظ المنتج في Firebase:', error);
+                throw error;
+            }
+        }
+        
+        // تحديث إحصائيات Firebase
+        function updateFirebaseStats() {
+            try {
+                if (typeof firebase === 'undefined') return;
+                
+                // تحديث حالة الاتصال
+                const statusElement = document.getElementById('firebaseStatus');
+                if (statusElement) {
+                    statusElement.textContent = 'نشط';
+                    statusElement.style.color = '#28a745';
+                }
+                
+                // تحديث وقت التهيئة
+                const initTimeElement = document.getElementById('firebaseInitTime');
+                if (initTimeElement) {
+                    initTimeElement.textContent = new Date().toLocaleString('ar-SA');
+                }
+                
+            } catch (error) {
+                console.error('❌ خطأ في تحديث إحصائيات Firebase:', error);
+            }
+        }
+        
         // إغلاق القائمة عند النقر على رابط
         document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('.nav-links a').forEach(link => {
@@ -747,7 +1395,84 @@
                     }
                 });
             });
+            
+            // إظهار إشعار المساعد الذكي
+            setTimeout(() => {
+                const aiNotification = document.getElementById('aiNotification');
+                if (aiNotification) {
+                    aiNotification.style.display = 'flex';
+                    aiNotification.innerHTML = 'جديد';
+                    
+                    // إخفاء الإشعار بعد 10 ثواني
+                    setTimeout(() => {
+                        aiNotification.style.display = 'none';
+                    }, 10000);
+                }
+            }, 3000);
+            
+            // إضافة زر Google عند فتح نافذة المصادقة
+            const authModal = document.getElementById('authModal');
+            if (authModal) {
+                const observer = new MutationObserver(function(mutations) {
+                    mutations.forEach(function(mutation) {
+                        if (mutation.type === 'attributes' && mutation.attributeName === 'style') {
+                            if (authModal.style.display === 'flex') {
+                                setTimeout(addGoogleAuthButton, 100);
+                            }
+                        }
+                    });
+                });
+                
+                observer.observe(authModal, {
+                    attributes: true,
+                    attributeFilter: ['style']
+                });
+            }
+            
+            // تحديث معلومات المستخدم
+            updateUserInfo();
+            
+            // تحديث إحصائيات Firebase
+            updateFirebaseStats();
+            
+            // تعطيل الإضافة التلقائية للمستخدم الإداري لتجنب أخطاء الصلاحيات
+            
+            // إنشاء عنصر حالة المزامنة
+            const syncStatus = document.createElement('div');
+            syncStatus.className = 'sync-status';
+            syncStatus.id = 'globalSyncStatus';
+            syncStatus.innerHTML = '<i class="fas fa-check-circle"></i> متصل بـ Firebase';
+            syncStatus.style.display = 'none';
+            document.body.appendChild(syncStatus);
+            
+            // التحقق من اتصال Firebase
+            function checkFirebaseConnection() {
+                if (typeof firebase !== 'undefined') {
+                    syncStatus.style.display = 'flex';
+                    syncStatus.innerHTML = '<i class="fas fa-check-circle"></i> متصل بـ Firebase';
+                    syncStatus.className = 'sync-status';
+                } else {
+                    syncStatus.style.display = 'flex';
+                    syncStatus.innerHTML = '<i class="fas fa-exclamation-circle"></i> غير متصل بـ Firebase';
+                    syncStatus.className = 'sync-status error';
+                }
+            }
+            
+            checkFirebaseConnection();
+            
+            // تحديث دوري لحالة الاتصال
+            setInterval(checkFirebaseConnection, 30000);
         });
+        
+        // تصدير الدوال للاستخدام العام
+        window.signInWithGoogle = signInWithGoogle;
+        window.addDefaultAdminToFirebase = addDefaultAdminToFirebase;
+        window.syncAllDataWithFirebase = syncAllDataWithFirebase;
+        window.syncProductsToFirebase = syncProductsToFirebase;
+        window.syncUsersToFirebase = syncUsersToFirebase;
+        window.syncWishlistsToFirebase = syncWishlistsToFirebase;
+        window.saveProductToFirebase = saveProductToFirebase;
     </script>
+    <script type="module" src="firebase.js"></script>
 </body>
 </html>

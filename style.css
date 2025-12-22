@@ -528,6 +528,7 @@ body::before {
     line-height: 1.5;
     display: -webkit-box;
     -webkit-line-clamp: 3;
+    line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
@@ -953,6 +954,11 @@ body::before {
 .tab-content.active-tab {
     display: block;
     animation: fadeIn 0.5s;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 /* تحسين الجداول */
@@ -1731,12 +1737,12 @@ body::before {
     margin-bottom: 1rem;
 }
 
-/* مساعد الذكاء الاصطناعي */
+/* ========== مساعد الذكاء الاصطناعي المتقدم ========== */
 .ai-assistant {
     position: fixed;
     bottom: 20px;
     left: 20px;
-    z-index: 999;
+    z-index: 9999;
 }
 
 .ai-toggle {
@@ -1752,86 +1758,375 @@ body::before {
     justify-content: center;
     font-size: 1.5rem;
     box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-    transition: var(--transition);
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.ai-toggle::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.ai-toggle:hover::before {
+    opacity: 1;
 }
 
 .ai-toggle:hover {
-    transform: scale(1.1);
+    transform: scale(1.1) rotate(5deg);
     box-shadow: 0 6px 16px rgba(0,0,0,0.3);
+}
+
+.ai-toggle i {
+    position: relative;
+    z-index: 1;
 }
 
 .ai-chat {
     position: absolute;
     bottom: 70px;
     left: 0;
-    width: 350px;
+    width: 400px;
+    max-height: 500px;
     background: white;
     border-radius: 15px;
     box-shadow: 0 10px 30px rgba(0,0,0,0.15);
     display: none;
     overflow: hidden;
+    animation: chatSlideUp 0.3s ease-out;
+}
+
+@keyframes chatSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .ai-chat.active {
-    display: block;
+    display: flex;
+    flex-direction: column;
 }
 
 .ai-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #4361ee 0%, #3a0ca3 100%);
     color: white;
-    padding: 1rem;
+    padding: 1rem 1.2rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+
+.ai-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ai-header button {
+    background: none;
+    border: none;
+    color: white;
+    cursor: pointer;
+    font-size: 1.2rem;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: background-color 0.2s;
+}
+
+.ai-header button:hover {
+    background-color: rgba(255,255,255,0.1);
 }
 
 .ai-messages {
-    height: 300px;
+    height: 350px;
     overflow-y: auto;
-    padding: 1rem;
+    padding: 1.2rem;
+    background: #f8f9fa;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
 }
 
 .ai-message {
-    margin-bottom: 1rem;
-    padding: 0.8rem;
-    border-radius: 10px;
-    max-width: 80%;
+    margin-bottom: 0.8rem;
+    padding: 0.8rem 1rem;
+    border-radius: 12px;
+    max-width: 85%;
+    word-wrap: break-word;
+    animation: messageAppear 0.3s ease-out;
+}
+
+@keyframes messageAppear {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .ai-message.bot {
-    background: #f0f4ff;
+    background: white;
+    border: 1px solid var(--border-color);
     margin-right: auto;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
 }
 
 .ai-message.user {
-    background: #4361ee;
+    background: linear-gradient(135deg, #4361ee, #3a0ca3);
     color: white;
     margin-left: auto;
+    box-shadow: 0 2px 8px rgba(67, 97, 238, 0.2);
+}
+
+.ai-message p {
+    margin: 0;
+    line-height: 1.5;
+}
+
+.ai-message.bot p {
+    color: var(--text-color);
+}
+
+.ai-message.user p {
+    color: white;
+}
+
+.ai-message.bot strong {
+    color: #1a2a6c;
+    display: block;
+    margin-bottom: 0.5rem;
+    font-size: 1.1rem;
+}
+
+.ai-message.bot em {
+    color: #666;
+    font-style: italic;
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.ai-message.bot ul,
+.ai-message.bot ol {
+    margin: 0.5rem 0;
+    padding-right: 1.2rem;
+}
+
+.ai-message.bot li {
+    margin-bottom: 0.3rem;
+    line-height: 1.4;
 }
 
 .ai-input {
     padding: 1rem;
     border-top: 1px solid #eee;
+    background: white;
     display: flex;
     gap: 10px;
+    align-items: center;
 }
 
 .ai-input input {
     flex: 1;
-    padding: 10px;
+    padding: 10px 15px;
     border: 1px solid #ddd;
-    border-radius: 20px;
+    border-radius: 25px;
     outline: none;
+    font-size: 0.95rem;
+    transition: border-color 0.2s;
+}
+
+.ai-input input:focus {
+    border-color: #4361ee;
+    box-shadow: 0 0 0 2px rgba(67, 97, 238, 0.1);
 }
 
 .ai-input button {
-    background: #4361ee;
+    background: linear-gradient(135deg, #4361ee, #3a0ca3);
     color: white;
     border: none;
     width: 40px;
     height: 40px;
     border-radius: 50%;
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    transition: transform 0.2s;
+}
+
+.ai-input button:hover {
+    transform: scale(1.05);
+}
+
+.ai-input button:active {
+    transform: scale(0.95);
+}
+
+/* مؤشر الكتابة المتحركة */
+.typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 15px;
+    background: white;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    width: fit-content;
+    margin-bottom: 0.8rem;
+    margin-right: auto;
+}
+
+.typing-dots {
+    display: flex;
+    gap: 3px;
+}
+
+.typing-dots span {
+    width: 6px;
+    height: 6px;
+    background: #4361ee;
+    border-radius: 50%;
+    animation: typing 1.4s infinite;
+}
+
+.typing-dots span:nth-child(1) {
+    animation-delay: 0s;
+}
+
+.typing-dots span:nth-child(2) {
+    animation-delay: 0.2s;
+}
+
+.typing-dots span:nth-child(3) {
+    animation-delay: 0.4s;
+}
+
+@keyframes typing {
+    0%, 60%, 100% {
+        transform: translateY(0);
+    }
+    30% {
+        transform: translateY(-5px);
+    }
+}
+
+/* شريط التمرير في نافذة الدردشة */
+.ai-messages::-webkit-scrollbar {
+    width: 6px;
+}
+
+.ai-messages::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+}
+
+.ai-messages::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+}
+
+.ai-messages::-webkit-scrollbar-thumb:hover {
+    background: #a1a1a1;
+}
+
+/* تنبيهات AI */
+.ai-notification {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    background: #ff4757;
+    color: white;
+    font-size: 0.7rem;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.1);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+/* أدوات الذكاء الاصطناعي */
+.ai-tools {
+    padding: 0.5rem 1rem;
+    background: #f8f9fa;
+    border-top: 1px solid #eee;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.ai-tool-btn {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 20px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.8rem;
+    color: #666;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.ai-tool-btn:hover {
+    background: #4361ee;
+    color: white;
+    border-color: #4361ee;
+    transform: translateY(-1px);
+}
+
+/* التحسينات للرسائل الطويلة */
+.ai-message.bot {
+    line-height: 1.6;
+}
+
+.ai-message.bot br {
+    margin-bottom: 0.5rem;
+}
+
+.ai-message.bot hr {
+    border: none;
+    border-top: 1px solid #eee;
+    margin: 1rem 0;
 }
 
 /* التنبيهات والإشعارات */
@@ -1848,6 +2143,67 @@ body::before {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* تنسيقات حالة المزامنة - تم الإضافة هنا */
+.product-sync-status {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: bold;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.sync-pending {
+    background: #ff9800;
+    color: white;
+}
+
+.sync-offline {
+    background: #6c757d;
+    color: white;
+}
+
+.sync-synced {
+    background: #20c997;
+    color: white;
+}
+
+/* تحسين عرض المنتجات المحلية */
+.product-card.local-product {
+    border: 2px dashed #ff9800;
+}
+
+/* مؤشر التحميل أثناء الحفظ */
+.saving-indicator {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.8);
+    color: white;
+    padding: 20px;
+    border-radius: 10px;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.1rem;
+}
+
+.saving-indicator i {
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
 }
 
 /* تحسينات للشاشات الصغيرة */
@@ -1961,8 +2317,13 @@ body::before {
     }
     
     .ai-chat {
-        width: 300px;
+        width: 320px;
         left: -10px;
+        bottom: 60px;
+    }
+    
+    .ai-messages {
+        height: 280px;
     }
     
     .reports-grid {
@@ -2044,6 +2405,12 @@ body::before {
         width: 280px;
         left: -20px;
     }
+    
+    .ai-toggle {
+        width: 50px;
+        height: 50px;
+        font-size: 1.2rem;
+    }
 }
 
 @media (min-width: 769px) and (max-width: 1024px) {
@@ -2065,6 +2432,10 @@ body::before {
     
     .tab-link {
         min-width: 110px;
+    }
+    
+    .ai-chat {
+        width: 350px;
     }
 }
 
@@ -2138,6 +2509,55 @@ body::before {
     
     .ai-message.bot {
         background: #3a3a3a;
+        border-color: #444;
+    }
+    
+    .ai-messages {
+        background: #2a2a2a;
+    }
+    
+    .ai-input {
+        background: #333;
+        border-color: #444;
+    }
+    
+    .ai-input input {
+        background: #1a1a1a;
+        color: var(--text-color);
+        border-color: #444;
+    }
+    
+    .typing-indicator {
+        background: #3a3a3a;
+        border-color: #444;
+    }
+    
+    .ai-tools {
+        background: #2a2a2a;
+        border-color: #444;
+    }
+    
+    .ai-tool-btn {
+        background: #3a3a3a;
+        border-color: #444;
+        color: var(--text-light);
+    }
+    
+    .ai-tool-btn:hover {
+        background: #4361ee;
+        color: white;
+    }
+    
+    .sync-pending {
+        background: #805a00;
+    }
+    
+    .sync-offline {
+        background: #495057;
+    }
+    
+    .sync-synced {
+        background: #0d8050;
     }
 }
 
@@ -2145,7 +2565,7 @@ body::before {
 @media print {
     .navbar, .footer, .btn-contact, .action-btn, .menu-toggle, 
     .admin-dashboard-btn, .logout-btn, .merchant-panel-btn, 
-    .btn-back, .ai-assistant, .wishlist-btn {
+    .btn-back, .ai-assistant, .wishlist-btn, .product-sync-status {
         display: none !important;
     }
     
@@ -2179,4 +2599,187 @@ body::before {
     .steps {
         grid-template-columns: repeat(2, 1fr);
     }
+}
+/* أضف هذا في نهاية style.css */
+
+/* زر Google */
+.btn-google {
+    background: white !important;
+    color: #333 !important;
+    border: 1px solid #ddd !important;
+    padding: 12px 24px !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: 100% !important;
+    justify-content: center !important;
+    margin: 10px 0 !important;
+    transition: all 0.3s !important;
+    position: relative !important;
+    overflow: hidden !important;
+}
+
+.btn-google:hover {
+    background: #f8f9fa !important;
+    border-color: #ccc !important;
+    transform: translateY(-2px) !important;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1) !important;
+}
+
+.btn-google:active {
+    transform: translateY(0) !important;
+}
+
+.btn-google img {
+    border-radius: 2px !important;
+    width: 20px !important;
+    height: 20px !important;
+}
+
+/* فصل بين زر Google والنموذج */
+.auth-separator {
+    display: flex;
+    align-items: center;
+    margin: 20px 0;
+    color: #666;
+}
+
+.auth-separator::before,
+.auth-separator::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #ddd;
+}
+
+.auth-separator span {
+    padding: 0 15px;
+    font-size: 0.9rem;
+}
+
+/* معلومات المستخدم في شريط التنقل */
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: white;
+}
+
+.user-info img {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+.user-info span {
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+/* حالة المزامنة */
+.sync-status {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    background: #4361ee;
+    color: white;
+    padding: 8px 15px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 1000;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.sync-status.syncing {
+    background: #ffb300;
+    animation: pulse 1.5s infinite;
+}
+
+.sync-status.error {
+    background: #dc3545;
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.7; }
+    100% { opacity: 1; }
+}
+
+/* تحسينات للوحة الإدارة مع Firebase */
+.firebase-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    margin: 1rem 0;
+    padding: 1rem;
+    background: #f8f9fa;
+    border-radius: 10px;
+    border: 1px solid #e9ecef;
+}
+
+.firebase-stat {
+    text-align: center;
+    padding: 1rem;
+    background: white;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+}
+
+.firebase-stat i {
+    font-size: 1.5rem;
+    color: #4361ee;
+    margin-bottom: 0.5rem;
+}
+
+.firebase-stat .count {
+    font-size: 1.8rem;
+    font-weight: bold;
+    color: #333;
+    display: block;
+}
+
+.firebase-stat .label {
+    font-size: 0.9rem;
+    color: #666;
+    margin-top: 0.25rem;
+}
+
+/* زر مزامنة Firebase */
+.btn-firebase-sync {
+    background: linear-gradient(135deg, #FF6B6B, #FFA726) !important;
+    color: white !important;
+    border: none !important;
+    padding: 10px 20px !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    transition: all 0.3s !important;
+    margin-left: 10px !important;
+}
+
+.btn-firebase-sync:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3) !important;
+}
+
+.btn-firebase-sync.syncing {
+    background: linear-gradient(135deg, #4ECDC4, #44A08D) !important;
+    animation: rotate 1s linear infinite !important;
+}
+
+@keyframes rotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
 }

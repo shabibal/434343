@@ -1,8 +1,6 @@
-// ========== Supabase Configuration ==========
-const WEBAIDEA_SUPABASE_URL = 'https://teplbwwhawnirulmbpyd.supabase.co';
-const WEBAIDEA_SUPABASE_KEY = 'sb_publishable_pKHbbzYnwfAaoXDmDH_Ctg_iKTiP6zf';
+// script.js - النسخة المحدثة مع Firebase المتكاملة
 
-// Global variables
+// ========== Global variables ==========
 let currentUser = null;
 let isAdminLoggedIn = false;
 let isMerchantLoggedIn = false;
@@ -14,384 +12,1590 @@ let wishlist = [];
 let offers = [];
 let reviews = [];
 let blogs = [];
+let merchantRequests = [];
 
 // ========== Initialize on Load ==========
 window.addEventListener('DOMContentLoaded', async function() {
-    console.log('🚀 ويب أيديا مع Supabase - متصل!');
+    console.log('🚀 ويب أيديا - نظام Firebase المتكامل');
     
-    // Setup event listeners first
-    setupEventListeners();
-    
-    // Initialize Supabase client
-    initializeSupabase();
-    
-    // Check if user is logged in
-    const savedUser = localStorage.getItem('webaidea_currentUser');
-    if (savedUser) {
-        currentUser = JSON.parse(savedUser);
-        isAdminLoggedIn = currentUser.type === 'admin';
-        isMerchantLoggedIn = currentUser.type === 'merchant';
-        updateUI();
+    // انتظار تهيئة Firebase
+    setTimeout(async () => {
+        // Setup event listeners
+        setupEventListeners();
         
-        // Load wishlist
-        loadWishlist();
-    }
-    
-    // Load initial data
-    await loadProducts();
-    await loadBlogs();
-    await loadOffers();
-    await loadReviews();
-    
-    // إضافة هذا الكود هنا للتحقق من وجود الجدول
-    const tableExists = await checkTableExists();
-    if (!tableExists) {
-        setTimeout(() => {
-            addCreateTableButton();
-        }, 1000);
-    }
-    
-    // Auto-check table every 5 seconds
-    setInterval(async () => {
-        const exists = await checkTableExists();
-        if (!exists) {
-            addCreateTableButton();
+        // Check Firebase auth state
+        if (typeof firebase !== 'undefined') {
+            // تحديث حالة المستخدم من Firebase
+            await checkFirebaseAuthState();
         } else {
-            const btn = document.getElementById('createTableBtn');
-            if (btn) btn.style.display = 'none';
+            // استخدام النسخة المحلية
+            const savedUser = localStorage.getItem('webaidea_currentUser');
+            if (savedUser) {
+                currentUser = JSON.parse(savedUser);
+                isAdminLoggedIn = currentUser.type === 'admin';
+                isMerchantLoggedIn = currentUser.type === 'merchant';
+                updateUI();
+            }
         }
-    }, 5000);
-    
-    // Initialize AI assistant
-    initializeAIAssistant();
+        
+        // Load initial data
+        await loadProducts();
+        await loadBlogs();
+        await loadOffers();
+        await loadReviews();
+        await loadUsers();
+        
+        // Initialize AI assistant
+        initializeAIAssistant();
+        
+        // إضافة زر Google للواجهة
+        addGoogleAuthButton();
+        
+    }, 1000);
 });
 
-// ========== Initialize Supabase Client ==========
-function initializeSupabase() {
-    try {
-        if (window.webaideaSupabase) {
-            console.log('✅ Supabase client already initialized');
-            return window.webaideaSupabase;
+// ========== وظائف واجهة المصادقة الأساسية ==========
+function openAuthModal() {
+    const modal = document.getElementById('authModal');
+    if (modal) {
+        modal.style.display = 'flex';
+        // إضافة زر Google إن توفر
+        if (typeof addGoogleAuthButton === 'function') {
+            setTimeout(addGoogleAuthButton, 50);
         }
-        
-        window.webaideaSupabase = window.supabase.createClient(WEBAIDEA_SUPABASE_URL, WEBAIDEA_SUPABASE_KEY);
-        console.log('✅ تم تهيئة Supabase بنجاح');
-        return window.webaideaSupabase;
-    } catch (error) {
-        console.error('❌ خطأ في تهيئة Supabase:', error);
-        return null;
     }
 }
 
-// ========== Check if Table Exists ==========
-async function checkTableExists() {
+function closeModal() {
+    const modal = document.getElementById('authModal');
+    if (modal) { modal.style.display = 'none'; }
+}
+
+// إعداد مستمعي الأحداث الأساسية إذا كانت الدالة غير معرفة
+function setupEventListeners() {
+    // زر القائمة في التنقل
+    const toggleBtn = document.querySelector('.menu-toggle');
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+            const navLinks = document.querySelector('.nav-links');
+            if (navLinks) navLinks.classList.toggle('show');
+        });
+    }
+    // ربط زر تسجيل الدخول إن وُجد
+    const loginBtn = document.querySelector('.login-btn');
+    if (loginBtn) {
+        loginBtn.addEventListener('click', openAuthModal);
+    }
+}
+
+// ========== إعداد ملف تعريف المستخدم في Firebase ==========
+async function setupUserProfile(user) {
     try {
-        if (!window.webaideaSupabase) {
-            console.log('⚠️ Supabase client not initialized');
-            return false;
+        if (!user || !user.uid) return;
+        
+        const userRef = firebase.firestore().collection('users').doc(user.uid);
+        const userDoc = await userRef.get();
+        
+        if (!userDoc.exists) {
+            await userRef.set({
+                email: user.email,
+                name: user.displayName || user.email.split('@')[0],
+                type: 'user',
+                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                photoURL: user.photoURL || '',
+                isActive: true,
+                uid: user.uid,
+                lastLogin: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            console.log('✅ تم إنشاء ملف تعريف المستخدم في Firebase');
+        } else {
+            // تحديث آخر تسجيل دخول
+            await userRef.update({
+                lastLogin: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            console.log('✅ تم تحديث ملف تعريف المستخدم');
+        }
+    } catch (error) {
+        console.error('❌ خطأ في إنشاء ملف تعريف المستخدم:', error);
+    }
+}
+
+// ========== تحميل بيانات المستخدم الخاصة ==========
+async function loadUserSpecificData() {
+    if (!currentUser || !currentUser.uid) return;
+    
+    console.log(`🔍 جاري تحميل بيانات المستخدم: ${currentUser.email}`);
+    
+    try {
+        // تحميل عروض المستخدم فقط
+        await loadOffers();
+        
+        // تحميل منتجات المستخدم (إذا كان تاجر)
+        if (isMerchantLoggedIn) {
+            await loadProducts();
         }
         
-        const { data, error } = await window.webaideaSupabase
-            .from('products')
-            .select('id')
-            .limit(1);
+        // تحميل المفضلة
+        await loadWishlistFromFirebase();
         
-        if (error) {
-            if (error.message.includes('does not exist') || 
-                error.message.includes('relation') || 
-                error.message.includes('جدول')) {
-                console.log('📭 جدول المنتجات غير موجود');
-                return false;
+        console.log('✅ تم تحميل بيانات المستخدم الخاصة بنجاح');
+    } catch (error) {
+        console.error('❌ خطأ في تحميل بيانات المستخدم:', error);
+    }
+}
+
+// ========== العروض (Firebase) مع تصفية حسب المستخدم ==========
+async function loadOffers() {
+    try {
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            let query = firebase.firestore().collection('offers');
+            
+            // 🔧 إذا لم يكن مديراً، فلنرى فقط عروضه
+            if (currentUser && !isAdminLoggedIn) {
+                const userId = currentUser.uid || currentUser.email;
+                query = query.where('merchant_id', '==', userId);
+                console.log(`🔍 جاري تحميل عروض المستخدم: ${userId}`);
             }
-            return false;
+            
+            const snapshot = await query.get();
+            offers = snapshot.docs.map(doc => ({ 
+                id: doc.id, 
+                ...doc.data(), 
+                source: 'firebase' 
+            }));
+            
+            console.log(`📊 تم تحميل ${offers.length} عرض (مصفاة حسب المستخدم)`);
+        } else {
+            offers = JSON.parse(localStorage.getItem('webaidea_offers') || '[]');
         }
-        
-        console.log('✅ جدول المنتجات موجود');
-        return true;
-        
+        renderOffers();
     } catch (error) {
-        console.error('❌ خطأ في التحقق من الجدول:', error);
-        return false;
+        console.error('❌ خطأ في تحميل العروض:', error);
+        offers = JSON.parse(localStorage.getItem('webaidea_offers') || '[]');
+        renderOffers();
     }
 }
 
-// ========== Load Products ==========
-async function loadProducts() {
-    try {
-        console.log('🔄 جاري تحميل المنتجات من Supabase...');
+function renderOffers() {
+    const containers = [
+        { id: 'offersContainer', filter: () => true },
+        { id: 'adminOffersContainer', filter: () => true },
+        { id: 'merchantOffersContainer', filter: (o) => !isAdminLoggedIn && currentUser && (o.merchant_id === (currentUser.uid || currentUser.email)) }
+    ];
+    
+    containers.forEach(({ id, filter }) => {
+        const container = document.getElementById(id);
+        if (!container) return;
         
-        if (!window.webaideaSupabase) {
-            console.log('⚠️ يستخدم بيانات تجريبية (Supabase غير متصل)');
-            products = getSampleProducts();
-            renderProducts();
-            showNotification('⚠️ يستخدم بيانات تجريبية (Supabase غير متصل)', 'warning');
+        const list = offers.filter(filter);
+        if (!list.length) {
+            container.innerHTML = '<div style="padding:1rem;color:#666;">لا توجد عروض حالياً</div>';
             return;
         }
         
-        const { data, error } = await window.webaideaSupabase
-            .from('products')
-            .select('*')
-            .order('created_at', { ascending: false });
-        
-        if (error) {
-            if (error.message.includes('does not exist')) {
-                console.log('📭 جدول المنتجات غير موجود - سيتم استخدام بيانات تجريبية');
-                products = getSampleProducts();
-                renderProducts();
-                showNotification('⚠️ يستخدم بيانات تجريبية (الجداول غير موجودة)', 'warning');
-                return;
-            }
-            throw error;
+        container.innerHTML = list.map(o => `
+            <div class="offer-card" style="border:1px solid #eee;border-radius:8px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div style="font-weight:600;">${o.name || 'عرض'}</div>
+                    <div style="color:#666;font-size:0.9rem;">${o.type} • ${o.value}</div>
+                    <div style="color:${o.status === 'active' ? '#28a745' : '#dc3545'};font-size:0.9rem;">${o.status || 'inactive'}</div>
+                    ${!isAdminLoggedIn ? `<div style="color:#888;font-size:0.8rem;">للمستخدم: ${o.merchant_name || 'غير معروف'}</div>` : ''}
+                </div>
+                ${isAdminLoggedIn || (currentUser && (o.merchant_id === (currentUser.uid || currentUser.email))) ? `
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-secondary" onclick="toggleOfferStatus('${o.id}')"><i class="fas fa-toggle-on"></i> تبديل الحالة</button>
+                    <button class="btn btn-danger" onclick="deleteOffer('${o.id}')"><i class="fas fa-trash"></i> حذف</button>
+                </div>` : ''}
+            </div>
+        `).join('');
+    });
+}
+
+function openOffersModal() {
+    const modal = document.getElementById('offersModal');
+    if (modal) { modal.style.display = 'flex'; }
+}
+
+function closeOffersModal() {
+    const modal = document.getElementById('offersModal');
+    if (modal) { modal.style.display = 'none'; }
+}
+
+function openAddOfferModal() {
+    const modal = document.getElementById('addOfferModal');
+    if (modal) { modal.style.display = 'flex'; }
+}
+
+function closeAddOfferModal() {
+    const modal = document.getElementById('addOfferModal');
+    if (modal) { modal.style.display = 'none'; }
+}
+
+async function handleAddOffer(event) {
+    event.preventDefault();
+    const name = (document.getElementById('offerName') || {}).value;
+    const type = (document.getElementById('offerType') || {}).value;
+    const value = parseFloat((document.getElementById('offerValue') || {}).value || '0');
+    const productsInput = (document.getElementById('offerProducts') || {}).value || '';
+    const start = (document.getElementById('offerStart') || {}).value || null;
+    const end = (document.getElementById('offerEnd') || {}).value || null;
+    const description = (document.getElementById('offerDescription') || {}).value || '';
+
+    if (!name || !type || !value) {
+        showNotification('❌ يرجى ملء الحقول المطلوبة', 'error');
+        return;
+    }
+
+    const payload = {
+        name,
+        type,
+        value,
+        product_ids: productsInput.split(',').map(s => s.trim()).filter(Boolean),
+        start_date: start,
+        end_date: end,
+        description,
+        status: 'active',
+        created_at: (typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString(),
+        merchant_id: currentUser ? (currentUser.uid || currentUser.email) : null,
+        merchant_name: currentUser ? (currentUser.name || 'تاجر') : '',
+        user_uid: currentUser ? currentUser.uid : null
+    };
+
+    try {
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            const docRef = await firebase.firestore().collection('offers').add(payload);
+            offers.unshift({ id: docRef.id, ...payload, source: 'firebase' });
+            showNotification('✅ تم إضافة العرض بنجاح', 'success');
+        } else {
+            const localOffer = { id: Date.now().toString(), ...payload, source: 'local' };
+            offers.unshift(localOffer);
+            localStorage.setItem('webaidea_offers', JSON.stringify(offers));
+            showNotification('✅ تم إضافة العرض محلياً', 'success');
         }
-        
-        products = data || [];
-        adminProducts = [...products];
-        
-        // Check for local backup
-        const localBackup = localStorage.getItem('webaidea_products_backup');
-        if (localBackup) {
-            const backupProducts = JSON.parse(localBackup);
-            products = [...backupProducts, ...products.filter(p => !backupProducts.some(bp => bp.id === p.id))];
-            adminProducts = [...products];
-        }
-        
-        // Render products
-        renderProducts();
-        
-        console.log(`✅ تم تحميل ${products.length} منتج`);
-        
+        renderOffers();
+        closeAddOfferModal();
     } catch (error) {
-        console.error('❌ خطأ في تحميل المنتجات:', error);
-        products = getSampleProducts();
-        adminProducts = [...products];
-        renderProducts();
-        showNotification('❌ فشل تحميل المنتجات - استخدام بيانات تجريبية', 'error');
+        console.error('❌ خطأ في إضافة العرض:', error);
+        showNotification('❌ فشل إضافة العرض', 'error');
     }
 }
 
-// ========== Render Products ==========
-function renderProducts() {
-    const featuredContainer = document.getElementById('featuredProductsContainerMain');
-    const regularContainer = document.getElementById('productsContainer');
+async function toggleOfferStatus(offerId) {
+    const offer = offers.find(o => o.id === offerId);
+    if (!offer) return;
     
-    if (!featuredContainer || !regularContainer) return;
-    
-    featuredContainer.innerHTML = '';
-    regularContainer.innerHTML = '';
-    
-    if (products.length === 0) {
-        featuredContainer.innerHTML = `
-            <div style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: #666;">
-                <i class="fas fa-box-open" style="font-size: 4rem; margin-bottom: 1rem; color: #ccc;"></i>
-                <h3>لا توجد منتجات حالياً</h3>
-                <p>كن أول من يعرض منتجاتك على المنصة!</p>
-                ${!currentUser ? `
-                    <a href="javascript:void(0);" class="btn btn-primary" onclick="openAuthModal()" style="margin-top: 1rem;">
-                        <i class="fas fa-user-plus"></i> سجل الآن لعرض منتجاتك
-                    </a>
-                ` : ''}
-            </div>
-        `;
+    // التحقق من الصلاحية
+    if (!isAdminLoggedIn && currentUser && offer.merchant_id !== (currentUser.uid || currentUser.email)) {
+        showNotification('❌ ليس لديك صلاحية لتعديل هذا العرض', 'error');
         return;
     }
     
-    // تطبيق العروض على المنتجات
-    applyOffersToProducts();
-    
-    // فرز المنتجات: المميزة أولاً
-    const sortedProducts = [...products].sort((a, b) => {
-        if (a.featured && !b.featured) return -1;
-        if (!a.featured && b.featured) return 1;
-        return 0;
-    });
-    
-    // عرض المنتجات المميزة في القسم العلوي
-    const featuredProducts = sortedProducts.filter(p => p.featured);
-    const regularProducts = sortedProducts.filter(p => !p.featured);
-    
-    // عرض المنتجات المميزة
-    featuredProducts.forEach(product => {
-        const card = createProductCard(product, true);
-        featuredContainer.appendChild(card);
-    });
-    
-    // إذا لم يكن هناك منتجات مميزة، إظهار رسالة
-    if (featuredProducts.length === 0) {
-        featuredContainer.innerHTML = `
-            <div style="grid-column: 1 / -1; text-align: center; padding: 2rem; color: #666;">
-                <i class="fas fa-crown" style="font-size: 3rem; margin-bottom: 1rem; color: #ccc;"></i>
-                <h3>لا توجد إعلانات مميزة حالياً</h3>
-                <p>يتم عرض الإعلانات المميزة هنا</p>
-            </div>
-        `;
+    const next = offer.status === 'active' ? 'inactive' : 'active';
+    try {
+        if (offer.source === 'firebase' && typeof firebase !== 'undefined' && firebase.firestore) {
+            await firebase.firestore().collection('offers').doc(offerId).update({ 
+                status: next, 
+                updated_at: firebase.firestore.FieldValue.serverTimestamp() 
+            });
+        }
+        offer.status = next;
+        localStorage.setItem('webaidea_offers', JSON.stringify(offers));
+        renderOffers();
+        showNotification('✅ تم تحديث حالة العرض', 'success');
+    } catch (error) {
+        console.error('❌ خطأ في تحديث حالة العرض:', error);
+        showNotification('❌ فشل تحديث الحالة', 'error');
     }
-    
-    // عرض المنتجات العادية
-    regularProducts.forEach(product => {
-        const card = createProductCard(product, false);
-        regularContainer.appendChild(card);
-    });
-    
-    // تحديث عدد المنتجات في المفضلة
-    updateWishlistCount();
 }
 
-// ========== Create Product Card ==========
-function createProductCard(product, isFeatured) {
-    const card = document.createElement('div');
-    card.className = 'product-card';
-    card.dataset.productId = product.id;
+async function deleteOffer(offerId) {
+    if (!confirm('هل تريد حذف هذا العرض؟')) return;
     
-    // Featured badge
-    let badgesHTML = '';
-    if (product.featured) {
-        badgesHTML += `<div class="special-badge"><i class="fas fa-crown"></i> مميز</div>`;
+    const offer = offers.find(o => o.id === offerId);
+    if (!offer) return;
+    
+    // التحقق من الصلاحية
+    if (!isAdminLoggedIn && currentUser && offer.merchant_id !== (currentUser.uid || currentUser.email)) {
+        showNotification('❌ ليس لديك صلاحية لحذف هذا العرض', 'error');
+        return;
     }
     
-    // Discount badge
-    if (product.discount && product.discount > 0) {
-        badgesHTML += `
-            <div class="special-badge" style="background: #ff4757; top: ${product.featured ? '45px' : '10px'};">
-                <i class="fas fa-percentage"></i> خصم ${product.discount}%
-            </div>
-        `;
+    try {
+        if (offer && offer.source === 'firebase' && typeof firebase !== 'undefined' && firebase.firestore) {
+            await firebase.firestore().collection('offers').doc(offerId).delete();
+        }
+        offers = offers.filter(o => o.id !== offerId);
+        localStorage.setItem('webaidea_offers', JSON.stringify(offers));
+        renderOffers();
+        showNotification('✅ تم حذف العرض', 'success');
+    } catch (error) {
+        console.error('❌ خطأ في حذف العرض:', error);
+        showNotification('❌ فشل حذف العرض', 'error');
     }
-    
-    // Sync status badge
-    if (product.source === 'local') {
-        badgesHTML += `
-            <div class="special-badge" style="top: ${product.featured ? (product.discount ? '80px' : '45px') : (product.discount ? '45px' : '10px')}; background: #ff9800;">
-                <i class="fas fa-laptop-house"></i> محلي
-            </div>
-        `;
+}
+
+// ========== إدارة المستخدمين (العملاء) ==========
+async function loadAllUsers() {
+    try {
+        let list = [];
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            const snapshot = await firebase.firestore().collection('users').get();
+            list = snapshot.docs.map(doc => ({ uid: doc.id, ...doc.data(), source: 'firebase' }));
+        } else {
+            list = JSON.parse(localStorage.getItem('webaidea_users') || '[]').map(u => ({ ...u, source: 'local' }));
+        }
+        allUsers = list;
+        renderUsersTable(list);
+        
+        // تحديث الإحصائيات
+        const totalUsersEl = document.getElementById('totalUsers');
+        const statUsersEl = document.getElementById('statUsers');
+        const firebaseUsersEl = document.getElementById('firebaseUsers');
+        
+        if (totalUsersEl) totalUsersEl.textContent = String(list.length);
+        if (statUsersEl) statUsersEl.textContent = String(list.length);
+        if (firebaseUsersEl) firebaseUsersEl.textContent = String(list.filter(u => u.source === 'firebase').length);
+        
+        showNotification('✅ تم تحديث قائمة المستخدمين', 'success');
+    } catch (error) {
+        console.error('❌ خطأ في تحميل المستخدمين:', error);
+        showNotification('❌ فشل تحميل المستخدمين', 'error');
     }
+}
+
+function renderUsersTable(list) {
+    const tbody = document.getElementById('usersTableBody');
+    if (!tbody) return;
     
-    card.innerHTML = badgesHTML;
+    tbody.innerHTML = list.map(u => `
+        <tr>
+            <td>${u.name || '-'}</td>
+            <td>${u.email || '-'}</td>
+            <td><span class="user-type-badge ${u.type || 'user'}">${u.type || 'user'}</span></td>
+            <td><span class="source-badge ${u.source || 'local'}">${u.source || 'local'}</span></td>
+            <td>${u.createdAt ? (u.createdAt.seconds ? new Date(u.createdAt.seconds * 1000).toLocaleDateString('ar-SA') : u.createdAt) : '-'}</td>
+            <td>${u.lastLogin ? (u.lastLogin.seconds ? new Date(u.lastLogin.seconds * 1000).toLocaleDateString('ar-SA') : u.lastLogin) : '-'}</td>
+            <td><span class="status-badge ${u.isActive === false ? 'inactive' : 'active'}">${u.isActive === false ? 'غير نشط' : 'نشط'}</span></td>
+            <td>
+                ${u.type !== 'merchant' ? `<button class="action-btn btn-approve" onclick="makeUserMerchant('${u.uid}')"><i class="fas fa-user-tie"></i> تاجر</button>` : ''}
+                ${u.type !== 'admin' ? `<button class="action-btn btn-view" onclick="makeUserAdmin('${u.uid}')"><i class="fas fa-user-shield"></i> مدير</button>` : ''}
+                ${u.type !== 'user' ? `<button class="action-btn btn-reject" onclick="removeMerchant('${u.uid}')"><i class="fas fa-user"></i> مستخدم</button>` : ''}
+            </td>
+        </tr>
+    `).join('');
+}
+
+async function makeUserMerchant(uid) {
+    if (!confirm('هل تريد تحويل هذا المستخدم إلى تاجر؟')) return;
     
-    // Wishlist button
-    const isInWishlist = wishlist.some(item => item.id === product.id);
-    card.innerHTML += `
-        <button class="wishlist-btn ${isInWishlist ? 'active' : ''}" onclick="toggleWishlist(${product.id})">
-            <i class="fas fa-heart"></i>
+    try {
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            await firebase.firestore().collection('users').doc(uid).update({ 
+                type: 'merchant', 
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp() 
+            });
+            showNotification('✅ تم تحويل المستخدم إلى تاجر', 'success');
+            await loadAllUsers();
+        }
+    } catch (error) {
+        console.error('❌ خطأ في تحويل المستخدم إلى تاجر:', error);
+        showNotification('❌ فشل التحديث', 'error');
+    }
+}
+
+async function makeUserAdmin(uid) {
+    if (!confirm('هل تريد منح صلاحيات المدير لهذا المستخدم؟')) return;
+    
+    try {
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            await firebase.firestore().collection('users').doc(uid).update({ 
+                type: 'admin', 
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp() 
+            });
+            showNotification('✅ تم منح صلاحيات المدير', 'success');
+            await loadAllUsers();
+        }
+    } catch (error) {
+        console.error('❌ خطأ في منح صلاحيات المدير:', error);
+        showNotification('❌ فشل التحديث', 'error');
+    }
+}
+
+async function removeMerchant(uid) {
+    if (!confirm('هل تريد إرجاع هذا المستخدم لحساب عادي؟')) return;
+    
+    try {
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            await firebase.firestore().collection('users').doc(uid).update({ 
+                type: 'user', 
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp() 
+            });
+            showNotification('✅ تم إرجاع المستخدم لحساب عادي', 'success');
+            await loadAllUsers();
+        }
+    } catch (error) {
+        console.error('❌ خطأ في إرجاع المستخدم لحساب عادي:', error);
+        showNotification('❌ فشل التحديث', 'error');
+    }
+}
+
+function syncFirebaseUsers() {
+    return loadAllUsers();
+}
+
+// ========== تحديث الميزات الإدارية على المنتجات ==========
+async function toggleFeatured(productId) {
+    try {
+        const product = products.find(p => p.id == productId);
+        if (!product) return;
+        
+        // التحقق من الصلاحية
+        if (!isAdminLoggedIn && currentUser && product.merchant_id !== (currentUser.uid || currentUser.email)) {
+            showNotification('❌ ليس لديك صلاحية لتعديل هذا المنتج', 'error');
+            return;
+        }
+        
+        const next = !product.featured;
+        if (product.source === 'firebase' && typeof firebase !== 'undefined' && firebase.firestore) {
+            await firebase.firestore().collection('products').doc(productId).update({ 
+                featured: next, 
+                updated_at: firebase.firestore.FieldValue.serverTimestamp() 
+            });
+        }
+        product.featured = next;
+        localStorage.setItem('webaidea_products', JSON.stringify(products));
+        renderProducts();
+        showNotification(next ? '✅ تم تمييز المنتج' : '✅ تم إلغاء تمييز المنتج', 'success');
+    } catch (error) {
+        console.error('❌ خطأ في تحديث تمييز المنتج:', error);
+        showNotification('❌ فشل تحديث المنتج', 'error');
+    }
+}
+
+async function editProduct(productId, updates) {
+    try {
+        const product = products.find(p => p.id == productId);
+        if (!product) return;
+        
+        // التحقق من الصلاحية
+        if (!isAdminLoggedIn && currentUser && product.merchant_id !== (currentUser.uid || currentUser.email)) {
+            showNotification('❌ ليس لديك صلاحية لتعديل هذا المنتج', 'error');
+            return;
+        }
+        
+        const allowed = ['title', 'description', 'price', 'status'];
+        const payload = {};
+        allowed.forEach(k => { if (updates && k in updates) payload[k] = updates[k]; });
+        
+        if (product.source === 'firebase' && typeof firebase !== 'undefined' && firebase.firestore) {
+            await firebase.firestore().collection('products').doc(productId).update({ 
+                ...payload, 
+                updated_at: firebase.firestore.FieldValue.serverTimestamp() 
+            });
+        }
+        
+        Object.assign(product, payload);
+        localStorage.setItem('webaidea_products', JSON.stringify(products));
+        renderProducts();
+        showNotification('✅ تم تحديث المنتج', 'success');
+    } catch (error) {
+        console.error('❌ خطأ في تعديل المنتج:', error);
+        showNotification('❌ فشل تعديل المنتج', 'error');
+    }
+}
+
+// دالة التحقق من حالة Firebase
+async function checkFirebaseAuthState() {
+    if (typeof firebase !== 'undefined' && firebase.auth().currentUser) {
+        const user = firebase.auth().currentUser;
+        await handleFirebaseUserLogin(user);
+    } else {
+        // التحقق من localStorage
+        const savedUser = localStorage.getItem('currentUser');
+        if (savedUser) {
+            currentUser = JSON.parse(savedUser);
+            isAdminLoggedIn = currentUser.type === 'admin';
+            isMerchantLoggedIn = currentUser.type === 'merchant';
+            updateUI();
+        }
+    }
+}
+
+// دالة التعامل مع مستخدم Firebase
+async function handleFirebaseUserLogin(user) {
+    try {
+        // 🔧 تحديث أو إنشاء ملف تعريف المستخدم
+        await setupUserProfile(user);
+        
+        // الحصول على بيانات المستخدم من Firestore
+        const userDoc = await firebase.firestore().collection('users').doc(user.uid).get();
+        
+        if (userDoc.exists) {
+            const userData = userDoc.data();
+            
+            currentUser = {
+                uid: user.uid,
+                email: user.email,
+                name: userData.name || user.displayName || user.email.split('@')[0],
+                type: userData.type || 'user',
+                photoURL: userData.photoURL || '',
+                isAdmin: userData.type === 'admin'
+            };
+            
+            localStorage.setItem('currentUser', JSON.stringify(currentUser));
+            localStorage.setItem('webaidea_currentUser', JSON.stringify(currentUser));
+            
+            isAdminLoggedIn = currentUser.type === 'admin';
+            isMerchantLoggedIn = currentUser.type === 'merchant';
+            
+            updateUI();
+            
+            // 🔧 تحميل البيانات المرتبطة بالمستخدم فقط
+            await loadUserSpecificData();
+            
+            showNotification(`✅ مرحباً ${currentUser.name}! تم تسجيل الدخول بنجاح`, 'success');
+            console.log("✅ تم تسجيل دخول مستخدم Firebase:", currentUser.email);
+        }
+    } catch (error) {
+        console.error("❌ خطأ في تحميل بيانات مستخدم Firebase:", error);
+        showNotification('❌ خطأ في تحميل بيانات المستخدم', 'error');
+    }
+}
+
+// دالة إضافة زر Google للواجهة
+function addGoogleAuthButton() {
+    const authModal = document.getElementById('authModal');
+    if (!authModal) return;
+    
+    const existingGoogleBtn = document.querySelector('.google-auth-btn');
+    if (existingGoogleBtn) return;
+    
+    const googleBtn = document.createElement('div');
+    googleBtn.className = 'google-auth-btn';
+    googleBtn.innerHTML = `
+        <button class="btn-google" onclick="signInWithGoogle()" style="
+            background: white;
+            color: #333;
+            border: 1px solid #ddd;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            justify-content: center;
+            margin: 10px 0;
+            transition: all 0.3s;
+        ">
+            <img src="https://www.google.com/favicon.ico" width="20" height="20" style="border-radius: 2px;">
+            تسجيل الدخول بحساب Google
         </button>
     `;
     
-    // Calculate final price with discount
-    let priceHTML = '';
-    if (product.discount && product.discount > 0) {
-        const discountAmount = (product.price * product.discount) / 100;
-        const finalPrice = product.price - discountAmount;
-        priceHTML = `
-            <div class="product-price">
-                <span class="original-price">${product.price} ريال</span>
-                ${finalPrice.toFixed(2)} ريال
-            </div>
-        `;
-    } else {
-        priceHTML = `<div class="product-price">${product.price || 0} ريال</div>`;
+    const form = document.getElementById('authForm');
+    const submitBtn = form ? form.querySelector('.btn-submit') : null;
+    
+    if (submitBtn) {
+        form.insertBefore(googleBtn, submitBtn);
     }
-    
-    // Get average rating
-    const productReviews = reviews.filter(r => r.product_id === product.id);
-    const avgRating = productReviews.length > 0 
-        ? (productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length).toFixed(1)
-        : 0;
-    
-    card.innerHTML += `
-        <div class="product-image">
-            <img src="${product.image_url || 'https://via.placeholder.com/300x200?text=No+Image'}" 
-                 alt="${product.title || 'منتج'}" 
-                 loading="lazy"
-                 onerror="this.src='https://via.placeholder.com/300x200?text=Error+Loading'">
-        </div>
-        <div class="product-info">
-            <h3 class="product-title">${product.title || 'بدون عنوان'}</h3>
-            <div class="rating-stars">
-                ${getStarRating(avgRating)}
-                <span class="rating-count">(${productReviews.length})</span>
-            </div>
-            <p class="product-description">
-                ${(product.description || '').substring(0, 80)}${product.description && product.description.length > 80 ? '...' : ''}
-            </p>
-            <div class="product-meta">
-                <div>
-                    ${priceHTML}
-                    <div class="product-merchant">
-                        <i class="fas fa-user"></i> ${product.merchant_id || 'تاجر'}
-                    </div>
-                </div>
-                <div class="product-date" style="font-size: 0.8rem; color: #666;">
-                    <i class="fas fa-calendar"></i> ${product.created_at ? product.created_at.split('T')[0] : ''}
-                </div>
-            </div>
-            <button class="view-btn" onclick="showProductDetail(${product.id})">
-                <i class="fas fa-eye"></i> عرض التفاصيل
-            </button>
-        </div>
-    `;
-    return card;
 }
 
-// ========== Get Star Rating HTML ==========
-function getStarRating(rating) {
-    let stars = '';
-    const fullStars = Math.floor(rating);
-    const hasHalfStar = rating % 1 >= 0.5;
-    
-    for (let i = 1; i <= 5; i++) {
-        if (i <= fullStars) {
-            stars += '<i class="fas fa-star"></i>';
-        } else if (i === fullStars + 1 && hasHalfStar) {
-            stars += '<i class="fas fa-star-half-alt"></i>';
+// ========== نظام تحميل المنتجات من Firebase مع تصفية حسب المستخدم ==========
+async function loadProducts() {
+    try {
+        console.log('🔄 جاري تحميل المنتجات من Firebase...');
+        
+        // محاولة التحميل من Firebase أولاً
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            let query = firebase.firestore().collection('products');
+            
+            // 🔧 إذا كان في لوحة التاجر، نرى منتجاته فقط
+            if (isMerchantLoggedIn && currentUser) {
+                const userId = currentUser.uid || currentUser.email;
+                query = query.where('merchant_id', '==', userId);
+                console.log(`🔍 جاري تحميل منتجات التاجر: ${userId}`);
+            } else if (!isAdminLoggedIn && currentUser) {
+                // للمستخدم العادي، نرى جميع المنتجات النشطة
+                query = query.where('status', '==', 'active');
+            }
+            
+            const snapshot = await query.get();
+            
+            if (!snapshot.empty) {
+                products = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data(),
+                    source: 'firebase'
+                }));
+                
+                console.log(`📊 تم تحميل ${products.length} منتج من Firebase (مصفاة حسب المستخدم)`);
+            } else {
+                // إذا لم توجد منتجات، استخدام النسخة المحلية
+                await loadLocalProducts();
+            }
         } else {
-            stars += '<i class="far fa-star"></i>';
+            // إذا لم يكن Firebase متاحاً
+            await loadLocalProducts();
+        }
+        
+        // تحديث المتغيرات العامة
+        adminProducts = [...products];
+        
+        // عرض المنتجات
+        renderProducts();
+        
+    } catch (error) {
+        console.error('❌ خطأ في تحميل المنتجات:', error);
+        await loadLocalProducts();
+    }
+}
+
+// دالة تحميل المنتجات محلياً
+async function loadLocalProducts() {
+    const savedProducts = localStorage.getItem('webaidea_products');
+    if (savedProducts) {
+        products = JSON.parse(savedProducts);
+    } else {
+        products = getSampleProducts();
+    }
+    console.log(`📊 تم تحميل ${products.length} منتج محلياً`);
+}
+
+// ========== نظام حفظ المنتجات في Firebase ==========
+async function saveProductToFirebase(product) {
+    try {
+        if (typeof firebase === 'undefined' || !firebase.firestore) {
+            throw new Error('Firebase غير متاح');
+        }
+        
+        const db = firebase.firestore();
+        let productId = product.id;
+        
+        // 🔧 التأكد من ربط المنتج بالمستخدم الحالي
+        if (!product.merchant_id && currentUser) {
+            product.merchant_id = currentUser.uid || currentUser.email;
+            product.merchant_name = currentUser.name || 'تاجر';
+        }
+        
+        if (product.source === 'local') {
+            // إنشاء منتج جديد في Firebase
+            const docRef = await db.collection('products').add({
+                title: product.title,
+                description: product.description,
+                price: product.price,
+                merchant_id: product.merchant_id,
+                merchant_name: product.merchant_name,
+                contact: product.contact,
+                image_url: product.image_url,
+                featured: product.featured || false,
+                status: product.status || 'pending',
+                created_at: firebase.firestore.FieldValue.serverTimestamp(),
+                updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+                views: 0,
+                likes: 0,
+                user_uid: currentUser ? currentUser.uid : null
+            });
+            
+            productId = docRef.id;
+            console.log("✅ تم حفظ المنتج في Firebase مع ربط بالمستخدم:", productId);
+            
+        } else {
+            // تحديث منتج موجود
+            await db.collection('products').doc(product.id).update({
+                ...product,
+                updated_at: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            
+            console.log("✅ تم تحديث المنتج في Firebase:", product.id);
+        }
+        
+        return productId;
+        
+    } catch (error) {
+        console.error("❌ خطأ في حفظ المنتج في Firebase:", error);
+        throw error;
+    }
+}
+
+// ========== نظام المفضلة مع Firebase ==========
+async function loadWishlistFromFirebase() {
+    try {
+        if (!currentUser || !currentUser.uid) return;
+        
+        const snapshot = await firebase.firestore()
+            .collection('wishlist')
+            .where('user_id', '==', currentUser.uid)
+            .get();
+        
+        if (!snapshot.empty) {
+            const wishlistItems = [];
+            
+            for (const doc of snapshot.docs) {
+                const item = doc.data();
+                const productDoc = await firebase.firestore()
+                    .collection('products')
+                    .doc(item.product_id)
+                    .get();
+                
+                if (productDoc.exists) {
+                    wishlistItems.push({
+                        id: productDoc.id,
+                        ...productDoc.data()
+                    });
+                }
+            }
+            
+            wishlist = wishlistItems;
+            localStorage.setItem('webaidea_wishlist', JSON.stringify(wishlist));
+            updateWishlistCount();
+            
+            console.log("🔄 تم تحميل المفضلة من Firebase:", wishlist.length);
+        }
+        
+    } catch (error) {
+        console.error("❌ خطأ في تحميل المفضلة من Firebase:", error);
+        loadWishlist();
+    }
+}
+
+async function saveWishlistToFirebase() {
+    try {
+        if (!currentUser || !currentUser.uid) return;
+        
+        const batch = firebase.firestore().batch();
+        
+        // مسح المفضلة القديمة
+        const snapshot = await firebase.firestore()
+            .collection('wishlist')
+            .where('user_id', '==', currentUser.uid)
+            .get();
+        
+        snapshot.docs.forEach(doc => {
+            batch.delete(doc.ref);
+        });
+        
+        // إضافة العناصر الجديدة
+        wishlist.forEach(product => {
+            const wishlistRef = firebase.firestore()
+                .collection('wishlist')
+                .doc();
+            
+            batch.set(wishlistRef, {
+                user_id: currentUser.uid,
+                product_id: product.id,
+                added_at: firebase.firestore.FieldValue.serverTimestamp()
+            });
+        });
+        
+        await batch.commit();
+        console.log("✅ تم حفظ المفضلة في Firebase");
+        
+    } catch (error) {
+        console.error("❌ خطأ في حفظ المفضلة في Firebase:", error);
+    }
+}
+
+// ========== نظام المستخدمين مع Firebase ==========
+async function loadUsers() {
+    try {
+        console.log('🔄 جاري تحميل المستخدمين من Firebase...');
+        
+        if (typeof firebase !== 'undefined' && firebase.firestore) {
+            const snapshot = await firebase.firestore().collection('users').get();
+            
+            if (!snapshot.empty) {
+                allUsers = snapshot.docs.map(doc => ({
+                    uid: doc.id,
+                    ...doc.data()
+                }));
+                
+                console.log(`👥 تم تحميل ${allUsers.length} مستخدم من Firebase`);
+                
+                // تحديث إحصائيات الإدارة
+                if (document.getElementById('adminPanel') && document.getElementById('adminPanel').style.display === 'block') {
+                    updateAdminStats();
+                }
+                
+            } else {
+                await loadLocalUsers();
+            }
+        } else {
+            await loadLocalUsers();
+        }
+        
+    } catch (error) {
+        console.error('❌ خطأ في تحميل المستخدمين:', error);
+        await loadLocalUsers();
+    }
+}
+
+async function loadLocalUsers() {
+    const savedUsers = localStorage.getItem('webaidea_users');
+    if (savedUsers) {
+        allUsers = JSON.parse(savedUsers);
+    }
+    console.log(`👥 تم تحميل ${allUsers.length} مستخدم محلياً`);
+}
+
+// ========== تعديل دالة handleAddProduct لدعم Firebase ==========
+async function handleAddProduct(event) {
+    event.preventDefault();
+    
+    if (!currentUser) {
+        showNotification('❌ يجب تسجيل الدخول أولاً', 'error');
+        return;
+    }
+    
+    const title = document.getElementById('productTitle') ? document.getElementById('productTitle').value.trim() : '';
+    const description = document.getElementById('productDescription') ? document.getElementById('productDescription').value.trim() : '';
+    const price = document.getElementById('productPrice') ? parseFloat(document.getElementById('productPrice').value) : 0;
+    const contact = document.getElementById('productContact') ? document.getElementById('productContact').value.trim() : '';
+    const featured = document.getElementById('featuredProduct') ? document.getElementById('featuredProduct').checked : false;
+    const imageUpload = document.getElementById('imageUpload');
+    
+    if (!title || !description || !price || !contact) {
+        showNotification('❌ يرجى ملء جميع الحقول المطلوبة', 'error');
+        return;
+    }
+    
+    if (!imageUpload || !imageUpload.files[0]) {
+        showNotification('❌ يرجى اختيار صورة للمنتج', 'error');
+        return;
+    }
+    
+    showNotification('🔄 جاري حفظ المنتج...', 'info');
+    
+    try {
+        // تحويل الصورة إلى Base64
+        const imageBase64 = await readFileAsBase64(imageUpload.files[0]);
+        
+        const productData = {
+            id: Date.now().toString(),
+            title: title,
+            description: description,
+            price: price,
+            contact: contact,
+            merchant_id: currentUser.email || currentUser.uid,
+            merchant_name: currentUser.name || 'تاجر',
+            image_url: imageBase64,
+            featured: featured,
+            status: 'pending',
+            created_at: new Date().toISOString(),
+            source: 'local',
+            views: 0,
+            likes: 0,
+            user_uid: currentUser.uid
+        };
+        
+        // محاولة الحفظ في Firebase أولاً
+        try {
+            const productId = await saveProductToFirebase(productData);
+            productData.id = productId;
+            productData.source = 'firebase';
+            showNotification('✅ تم حفظ المنتج في السحابة', 'success');
+        } catch (firebaseError) {
+            console.warn("⚠️ فشل الحفظ في Firebase، سيتم الحفظ محلياً:", firebaseError);
+            productData.source = 'local';
+            showNotification('⚠️ تم حفظ المنتج محلياً فقط', 'warning');
+        }
+        
+        // إضافة المنتج للمصفوفات المحلية
+        products.unshift(productData);
+        adminProducts.unshift(productData);
+        
+        // حفظ في localStorage
+        localStorage.setItem('webaidea_products', JSON.stringify(products));
+        
+        // تحديث الواجهة
+        renderProducts();
+        
+        // تحديث لوحات التحكم
+        if (document.getElementById('adminPanel') && document.getElementById('adminPanel').style.display === 'block') {
+            loadAdminProducts();
+            updateAdminStats();
+        }
+        
+        if (document.getElementById('merchantPanel') && document.getElementById('merchantPanel').style.display === 'block') {
+            loadMerchantProducts();
+            updateMerchantStats();
+        }
+        
+        // إغلاق النافذة
+        closeMerchantAdModal();
+        
+        showNotification('✅ تم إرسال المنتج بنجاح!', 'success');
+        
+    } catch (error) {
+        console.error('❌ خطأ عام في حفظ المنتج:', error);
+        showNotification('❌ فشل حفظ المنتج. حاول مرة أخرى', 'error');
+    }
+}
+
+// ========== تعديل دالة handleAuth لدعم Firebase ==========
+async function handleAuth(event) {
+    event.preventDefault();
+    
+    const email = document.getElementById('email') ? document.getElementById('email').value : '';
+    const password = document.getElementById('password') ? document.getElementById('password').value : '';
+    const isLoginMode = document.getElementById('modalTitle') ? document.getElementById('modalTitle').textContent === 'تسجيل الدخول' : true;
+    
+    if (isLoginMode) {
+        // تسجيل الدخول كمدير مباشرة
+        if (email === 'msdfrrt@gmail.com' && password === 'Shabib95873061@99') {
+            try {
+                // محاولة تسجيل الدخول بـ Firebase
+                if (typeof firebaseAuth !== 'undefined') {
+                    await firebaseAuth.signInWithEmail(email, password);
+                } else {
+                    currentUser = {
+                        name: 'مدير النظام',
+                        email: 'msdfrrt@gmail.com',
+                        type: 'admin',
+                        created_at: new Date().toISOString()
+                    };
+                    
+                    isAdminLoggedIn = true;
+                    isMerchantLoggedIn = false;
+                    
+                    localStorage.setItem('webaidea_currentUser', JSON.stringify(currentUser));
+                    updateUI();
+                    closeModal();
+                    showNotification('✅ تم تسجيل الدخول كمدير النظام', 'success');
+                }
+                return;
+            } catch (error) {
+                console.error('❌ خطأ في تسجيل الدخول كمدير:', error);
+            }
+        }
+        
+        // تسجيل الدخول العادي
+        try {
+            // محاولة تسجيل الدخول بـ Firebase
+            if (typeof firebaseAuth !== 'undefined') {
+                const user = await firebaseAuth.signInWithEmail(email, password);
+                closeModal();
+                return;
+            }
+        } catch (firebaseError) {
+            console.log('⚠️ فشل تسجيل الدخول بـ Firebase:', firebaseError);
+        }
+        
+        // إذا فشل، المحاولة بالنظام المحلي
+        const users = JSON.parse(localStorage.getItem('webaidea_users') || '[]');
+        const user = users.find(u => u.email === email && u.password === password);
+        
+        if (user) {
+            currentUser = user;
+            isAdminLoggedIn = user.type === 'admin';
+            isMerchantLoggedIn = user.type === 'merchant';
+            
+            localStorage.setItem('webaidea_currentUser', JSON.stringify(user));
+            updateUI();
+            closeModal();
+            showNotification('✅ تم تسجيل الدخول بنجاح', 'success');
+        } else {
+            showNotification('❌ البريد الإلكتروني أو كلمة المرور غير صحيحة', 'error');
+        }
+        
+    } else {
+        // إنشاء حساب جديد
+        const name = document.getElementById('name') ? document.getElementById('name').value : '';
+        
+        try {
+            // محاولة إنشاء حساب بـ Firebase
+            if (typeof firebaseAuth !== 'undefined') {
+                const user = await firebaseAuth.signUpWithEmail(email, password, name);
+                closeModal();
+                return;
+            }
+        } catch (firebaseError) {
+            console.log('⚠️ فشل إنشاء حساب بـ Firebase:', firebaseError);
+        }
+        
+        // إذا فشل، استخدام النظام المحلي
+        const users = JSON.parse(localStorage.getItem('webaidea_users') || '[]');
+        const existingUser = users.find(u => u.email === email);
+        
+        if (existingUser) {
+            showNotification('❌ هذا البريد الإلكتروني مسجل مسبقاً', 'error');
+            return;
+        }
+        
+        const newUser = {
+            name: name,
+            email: email,
+            password: password,
+            type: 'user',
+            created_at: new Date().toISOString()
+        };
+        
+        users.push(newUser);
+        localStorage.setItem('webaidea_users', JSON.stringify(users));
+        
+        currentUser = newUser;
+        localStorage.setItem('webaidea_currentUser', JSON.stringify(newUser));
+        updateUI();
+        closeModal();
+        
+        showNotification('✅ تم إنشاء الحساب بنجاح', 'success');
+    }
+}
+
+// ========== تعديل دالة logoutUser ==========
+async function logoutUser() {
+    if (confirm('هل تريد تسجيل الخروج؟')) {
+        try {
+            // محاولة تسجيل الخروج من Firebase
+            if (typeof firebaseAuth !== 'undefined') {
+                await firebaseAuth.signOut();
+            }
+        } catch (error) {
+            console.log('⚠️ خطأ في تسجيل الخروج من Firebase:', error);
+        }
+        
+        // استخدام النظام المحلي
+        currentUser = null;
+        isAdminLoggedIn = false;
+        isMerchantLoggedIn = false;
+        localStorage.removeItem('webaidea_currentUser');
+        localStorage.removeItem('currentUser');
+        
+        updateUI();
+        showNotification('✅ تم تسجيل الخروج بنجاح', 'success');
+        
+        // إخفاء لوحات التحكم
+        if (document.getElementById('adminPanel')) {
+            document.getElementById('adminPanel').style.display = 'none';
+        }
+        if (document.getElementById('merchantPanel')) {
+            document.getElementById('merchantPanel').style.display = 'none';
+        }
+        
+        // إظهار الموقع الرئيسي
+        showMainSite();
+    }
+}
+
+// ========== إضافة دوال جديدة للتعامل مع Firebase ==========
+
+// دالة تحميل جميع البيانات من Firebase
+async function syncAllDataWithFirebase() {
+    if (typeof firebase === 'undefined') return;
+    
+    try {
+        showNotification('🔄 جاري مزامنة البيانات مع Firebase...', 'info');
+        
+        if (typeof firebase === 'undefined') {
+            throw new Error('Firebase غير متاح');
+        }
+        
+        // تحديث حالة الزر
+        const syncBtn = document.querySelector('.btn-firebase-sync');
+        if (syncBtn) {
+            syncBtn.classList.add('syncing');
+            syncBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري المزامنة...';
+        }
+        
+        // مزامنة المنتجات
+        await syncProductsToFirebase();
+        
+        // مزامنة المستخدمين
+        await syncUsersToFirebase();
+        
+        // مزامنة المفضلة
+        await syncWishlistsToFirebase();
+        
+        // تحديث حالة الزر
+        if (syncBtn) {
+            syncBtn.classList.remove('syncing');
+            syncBtn.innerHTML = '<i class="fas fa-sync-alt"></i> مزامنة مع Firebase';
+        }
+        
+        showNotification('✅ تمت مزامنة جميع البيانات بنجاح', 'success');
+        
+    } catch (error) {
+        console.error('❌ خطأ في مزامنة البيانات:', error);
+        showNotification('❌ فشل في مزامنة البيانات', 'error');
+        
+        const syncBtn = document.querySelector('.btn-firebase-sync');
+        if (syncBtn) {
+            syncBtn.classList.remove('syncing');
+            syncBtn.innerHTML = '<i class="fas fa-sync-alt"></i> مزامنة مع Firebase';
         }
     }
-    return stars;
 }
 
-// ========== Sample Products (Fallback) ==========
+// دالة مزامنة المنتجات
+async function syncProductsToFirebase() {
+    try {
+        const products = JSON.parse(localStorage.getItem('webaidea_products') || '[]');
+        let syncedCount = 0;
+        
+        for (const product of products) {
+            if (product.source !== 'firebase') {
+                // حفظ المنتج في Firebase
+                try {
+                    await saveProductToFirebase(product);
+                    syncedCount++;
+                } catch (error) {
+                    console.error(`❌ خطأ في مزامنة المنتج ${product.id}:`, error);
+                }
+            }
+        }
+        
+        console.log(`✅ تمت مزامنة ${syncedCount} منتج مع Firebase`);
+        return syncedCount;
+        
+    } catch (error) {
+        console.error('❌ خطأ في مزامنة المنتجات:', error);
+        throw error;
+    }
+}
+
+// دالة مزامنة المستخدمين
+async function syncUsersToFirebase() {
+    try {
+        const users = JSON.parse(localStorage.getItem('webaidea_users') || '[]');
+        let syncedCount = 0;
+        
+        for (const user of users) {
+            // البحث عن المستخدم في Firebase
+            if (user.email) {
+                const snapshot = await firebase.firestore()
+                    .collection('users')
+                    .where('email', '==', user.email)
+                    .get();
+                
+                if (snapshot.empty) {
+                    // إنشاء مستخدم جديد في Firebase
+                    await firebase.firestore().collection('users').add({
+                        email: user.email,
+                        name: user.name,
+                        type: user.type || 'user',
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                        isActive: true,
+                        password: user.password // ⚠️ تحذير: هذا ليس آمناً
+                    });
+                    syncedCount++;
+                }
+            }
+        }
+        
+        console.log(`✅ تمت مزامنة ${syncedCount} مستخدم مع Firebase`);
+        return syncedCount;
+        
+    } catch (error) {
+        console.error('❌ خطأ في مزامنة المستخدمين:', error);
+        throw error;
+    }
+}
+
+// دالة مزامنة المفضلة
+async function syncWishlistsToFirebase() {
+    try {
+        const wishlist = JSON.parse(localStorage.getItem('webaidea_wishlist') || '[]');
+        const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+        
+        if (currentUser && currentUser.uid) {
+            // مسح المفضلة القديمة
+            const snapshot = await firebase.firestore()
+                .collection('wishlist')
+                .where('user_id', '==', currentUser.uid)
+                .get();
+            
+            const batch = firebase.firestore().batch();
+            snapshot.docs.forEach(doc => {
+                batch.delete(doc.ref);
+            });
+            await batch.commit();
+            
+            // إضافة العناصر الجديدة
+            let syncedCount = 0;
+            for (const product of wishlist) {
+                await firebase.firestore().collection('wishlist').add({
+                    user_id: currentUser.uid,
+                    product_id: product.id,
+                    added_at: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                syncedCount++;
+            }
+            
+            console.log(`✅ تمت مزامنة ${syncedCount} عنصر في المفضلة مع Firebase`);
+            return syncedCount;
+        }
+        
+        return 0;
+        
+    } catch (error) {
+        console.error('❌ خطأ في مزامنة المفضلة:', error);
+        throw error;
+    }
+}
+
+// حفظ المنتج في Firebase
+async function saveProductToFirebase(product) {
+    try {
+        const productData = {
+            title: product.title,
+            description: product.description,
+            price: product.price,
+            merchant_id: product.merchant_id,
+            merchant_name: product.merchant_name,
+            contact: product.contact,
+            image_url: product.image_url,
+            featured: product.featured || false,
+            status: product.status || 'active',
+            created_at: firebase.firestore.FieldValue.serverTimestamp(),
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+            views: product.views || 0,
+            likes: product.likes || 0,
+            user_uid: product.user_uid || null
+        };
+        
+        const docRef = await firebase.firestore().collection('products').add(productData);
+        console.log('✅ تم حفظ المنتج في Firebase:', docRef.id);
+        
+        // تحديث المعرف في البيانات المحلية
+        product.id = docRef.id;
+        product.source = 'firebase';
+        
+        return docRef.id;
+        
+    } catch (error) {
+        console.error('❌ خطأ في حفظ المنتج في Firebase:', error);
+        throw error;
+    }
+}
+
+// دالة رفع الصور إلى Firebase Storage
+async function uploadImageToFirebase(file, productId) {
+    try {
+        if (typeof firebase === 'undefined' || !firebase.storage) {
+            throw new Error('Firebase Storage غير متاح');
+        }
+        
+        const storageRef = firebase.storage().ref();
+        const fileName = `products/${productId}/${Date.now()}_${file.name}`;
+        const fileRef = storageRef.child(fileName);
+        
+        // رفع الملف
+        await fileRef.put(file);
+        
+        // الحصول على رابط التنزيل
+        const downloadURL = await fileRef.getDownloadURL();
+        
+        return downloadURL;
+        
+    } catch (error) {
+        console.error('❌ خطأ في رفع الصورة:', error);
+        throw error;
+    }
+}
+
+// دالة حذف المنتج من Firebase
+async function deleteProductFromFirebase(productId) {
+    try {
+        if (typeof firebase === 'undefined' || !firebase.firestore) {
+            throw new Error('Firebase غير متاح');
+        }
+        
+        await firebase.firestore().collection('products').doc(productId).delete();
+        console.log('✅ تم حذف المنتج من Firebase:', productId);
+        
+    } catch (error) {
+        console.error('❌ خطأ في حذف المنتج من Firebase:', error);
+        throw error;
+    }
+}
+
+// ========== تعديل دالة deleteProduct ==========
+async function deleteProduct(productId) {
+    if (!confirm('هل أنت متأكد من حذف هذا المنتج؟')) return;
+    
+    const product = products.find(p => p.id == productId);
+    if (!product) return;
+    
+    // التحقق من الصلاحية
+    if (!isAdminLoggedIn && currentUser && product.merchant_id !== (currentUser.uid || currentUser.email)) {
+        showNotification('❌ ليس لديك صلاحية لحذف هذا المنتج', 'error');
+        return;
+    }
+    
+    try {
+        // محاولة الحذف من Firebase إذا كان مصدره Firebase
+        if (product.source === 'firebase') {
+            await deleteProductFromFirebase(productId);
+        }
+        
+        // الحذف من المصفوفات المحلية
+        products = products.filter(p => p.id != productId);
+        adminProducts = adminProducts.filter(p => p.id != productId);
+        
+        // حفظ في localStorage
+        localStorage.setItem('webaidea_products', JSON.stringify(products));
+        
+        // حذف التقييمات المرتبطة
+        reviews = reviews.filter(r => r.product_id != productId);
+        localStorage.setItem('webaidea_reviews', JSON.stringify(reviews));
+        
+        // حذف من المفضلة
+        wishlist = wishlist.filter(item => item.id != productId);
+        localStorage.setItem('webaidea_wishlist', JSON.stringify(wishlist));
+        updateWishlistCount();
+        
+        // تحديث الواجهة
+        renderProducts();
+        
+        // تحديث لوحات التحكم
+        if (document.getElementById('adminPanel') && document.getElementById('adminPanel').style.display === 'block') {
+            loadAdminProducts();
+            updateAdminStats();
+        }
+        
+        if (document.getElementById('merchantPanel') && document.getElementById('merchantPanel').style.display === 'block') {
+            loadMerchantProducts();
+            loadMerchantReviews();
+            updateMerchantStats();
+        }
+        
+        // إغلاق النوافذ المفتوحة
+        if (document.getElementById('productDetailModal') && document.getElementById('productDetailModal').style.display === 'flex') {
+            closeDetailModal();
+        }
+        
+        if (document.getElementById('wishlistModal') && document.getElementById('wishlistModal').style.display === 'flex') {
+            closeWishlist();
+        }
+        
+        showNotification('✅ تم حذف المنتج بنجاح', 'success');
+        
+    } catch (error) {
+        console.error('❌ خطأ في حذف المنتج:', error);
+        showNotification('❌ فشل حذف المنتج', 'error');
+    }
+}
+
+// ========== وظائف عرض المنتجات الأساسية ==========
 function getSampleProducts() {
     return [
         {
-            id: 1,
-            title: "ساعة ذكية جديدة",
-            description: "ساعة ذكية بشاشة AMOLED ومقاومة للماء، تدعم الاتصال الهاتفي",
-            price: 199,
-            image_url: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-            merchant_id: "ahmed@example.com",
-            contact: "+968 1234 5678",
+            id: 'p1',
+            title: 'منتج تجريبي 1',
+            description: 'وصف موجز للمنتج التجريبي',
+            price: 99,
+            contact: 'example@email.com',
+            merchant_id: 'demo@merchant',
+            merchant_name: 'تاجر تجريبي',
+            image_url: 'https://images.unsplash.com/photo-1512436991641-6745cdb1723f?q=80&w=600&auto=format&fit=crop',
             featured: true,
-            created_at: new Date().toISOString(),
-            source: 'sample'
+            status: 'active',
+            source: 'local',
+            views: 0,
+            likes: 0
         },
         {
-            id: 2,
-            title: "سماعات بلوتوث عالية الجودة",
-            description: "سماعات لاسلكية بتقنية إلغاء الضوضاء، بطارية تدعم 20 ساعة",
+            id: 'p2',
+            title: 'منتج تجريبي 2',
+            description: 'وصف موجز للمنتج التجريبي',
             price: 149,
-            image_url: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-            merchant_id: "sara@example.com",
-            contact: "+968 9876 5432",
+            contact: 'merchant@example.com',
+            merchant_id: 'demo@merchant',
+            merchant_name: 'تاجر تجريبي',
+            image_url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?q=80&w=600&auto=format&fit=crop',
             featured: false,
-            created_at: new Date().toISOString(),
-            source: 'sample'
+            status: 'active',
+            source: 'local',
+            views: 0,
+            likes: 0
         }
     ];
 }
 
-// ========== Wishlist System ==========
-function loadWishlist() {
-    const savedWishlist = localStorage.getItem('webaidea_wishlist');
-    if (savedWishlist) {
-        wishlist = JSON.parse(savedWishlist);
-        updateWishlistCount();
+function renderProducts() {
+    const featuredContainer = document.getElementById('featuredProductsContainerMain');
+    const productsContainer = document.getElementById('productsContainer');
+    
+    if (featuredContainer) {
+        const featured = products.filter(p => p.featured && p.status !== 'pending');
+        featuredContainer.innerHTML = featured.map(p => productCard(p, true)).join('') || 
+            '<div style="padding:1rem;color:#666;text-align:center;">لا توجد منتجات مميزة حالياً</div>';
+    }
+    
+    if (productsContainer) {
+        const regular = products.filter(p => !p.featured && p.status !== 'pending');
+        productsContainer.innerHTML = regular.map(p => productCard(p, false)).join('') || 
+            '<div style="padding:1rem;color:#666;text-align:center;">لا توجد منتجات حالياً</div>';
     }
 }
 
-function toggleWishlist(productId) {
+function productCard(p, isFeatured) {
+    const statusColor = p.status === 'active' ? '#28a745' : p.status === 'pending' ? '#ffc107' : '#dc3545';
+    const statusText = p.status === 'active' ? 'نشط' : p.status === 'pending' ? 'قيد المراجعة' : 'معطل';
+    
+    return `
+    <div class="product-card ${isFeatured ? 'featured' : ''}" style="border:1px solid #eee;border-radius:8px;overflow:hidden;position:relative;">
+        ${p.source === 'firebase' ? 
+            '<div class="product-sync-status sync-synced" style="position:absolute;top:10px;left:10px;padding:4px 8px;border-radius:4px;font-size:0.7rem;background:#20c997;color:white;z-index:2;">Firebase</div>' : 
+            '<div class="product-sync-status sync-offline" style="position:absolute;top:10px;left:10px;padding:4px 8px;border-radius:4px;font-size:0.7rem;background:#6c757d;color:white;z-index:2;">محلي</div>'
+        }
+        <div class="product-image" style="height:200px;overflow:hidden;position:relative;">
+            <img src="${p.image_url}" alt="${p.title}" style="width:100%;height:100%;object-fit:cover;">
+            ${p.status !== 'active' ? 
+                `<div style="position:absolute;top:0;right:0;background:${statusColor};color:white;padding:4px 8px;border-radius:0 0 0 8px;font-size:0.8rem;">${statusText}</div>` : 
+                ''
+            }
+        </div>
+        <div class="product-content" style="padding:12px;">
+            <h3 style="margin:0 0 8px;font-size:1.1rem;">${p.title}</h3>
+            <p style="color:#666;font-size:0.9rem;margin:0 0 10px;height:40px;overflow:hidden;">${p.description}</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <span style="font-weight:700;color:#20c997;font-size:1.2rem;">${p.price} ريال</span>
+                    <div style="color:#888;font-size:0.8rem;margin-top:2px;">${p.merchant_name || 'تاجر'}</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-secondary" onclick="showProductDetail('${p.id}')" style="padding:6px 12px;font-size:0.85rem;">
+                        <i class="fas fa-eye"></i> تفاصيل
+                    </button>
+                    <button class="btn btn-primary" onclick="toggleWishlist('${p.id}')" style="padding:6px 12px;font-size:0.85rem;">
+                        <i class="fas fa-heart"></i> مفضلة
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>`;
+}
+
+function showProductDetail(productId) {
+    const product = products.find(p => p.id == productId);
+    const modal = document.getElementById('productDetailModal');
+    const body = document.getElementById('detailBody');
+    
+    if (!product || !modal || !body) return;
+    
+    const statusColor = product.status === 'active' ? '#28a745' : product.status === 'pending' ? '#ffc107' : '#dc3545';
+    const statusText = product.status === 'active' ? 'نشط' : product.status === 'pending' ? 'قيد المراجعة' : 'معطل';
+    
+    body.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
+            <div>
+                <img src="${product.image_url}" alt="${product.title}" style="width:100%;border-radius:8px;box-shadow:0 4px 8px rgba(0,0,0,0.1);">
+                ${product.featured ? 
+                    '<div style="background:#ffc107;color:#333;padding:8px;border-radius:4px;margin-top:10px;text-align:center;font-weight:bold;"><i class="fas fa-crown"></i> منتج مميز</div>' : 
+                    ''
+                }
+            </div>
+            <div>
+                <h2 style="margin:0 0 10px;color:#333;">${product.title}</h2>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;">
+                    <span style="font-weight:700;color:#20c997;font-size:1.5rem;">${product.price} ريال</span>
+                    <span style="background:${statusColor};color:white;padding:4px 8px;border-radius:4px;font-size:0.9rem;">${statusText}</span>
+                </div>
+                <div style="background:#f8f9fa;padding:15px;border-radius:8px;margin-bottom:15px;">
+                    <h3 style="margin:0 0 10px;color:#555;font-size:1.1rem;">وصف المنتج</h3>
+                    <p style="color:#666;line-height:1.6;">${product.description}</p>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px;">
+                    <div style="background:#e8f5e9;padding:10px;border-radius:6px;">
+                        <div style="color:#666;font-size:0.9rem;">التاجر</div>
+                        <div style="font-weight:600;color:#333;">${product.merchant_name || 'غير معروف'}</div>
+                    </div>
+                    <div style="background:#e3f2fd;padding:10px;border-radius:6px;">
+                        <div style="color:#666;font-size:0.9rem;">التواصل</div>
+                        <div style="font-weight:600;color:#333;">${product.contact || 'غير متوفر'}</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <button class="btn btn-primary" onclick="toggleWishlist('${product.id}')" style="flex:1;padding:10px;">
+                        <i class="fas fa-heart"></i> ${wishlist.find(item => item.id == product.id) ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+                    </button>
+                    <button class="btn btn-secondary" onclick="closeDetailModal()" style="flex:1;padding:10px;">
+                        <i class="fas fa-times"></i> إغلاق
+                    </button>
+                </div>
+            </div>
+        </div>`;
+    
+    modal.style.display = 'flex';
+}
+
+function closeDetailModal() {
+    const modal = document.getElementById('productDetailModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function showMainSite() {
+    const adminPanel = document.getElementById('adminPanel');
+    const merchantPanel = document.getElementById('merchantPanel');
+    
+    if (adminPanel) adminPanel.style.display = 'none';
+    if (merchantPanel) merchantPanel.style.display = 'none';
+    
+    ['.main-image-section', '.hero', '.products-section', '.blog-section', '.how-section', '.footer', '.navbar'].forEach(selector => {
+        const el = document.querySelector(selector);
+        if (el) el.style.display = '';
+    });
+}
+
+// ========== إضافة مستخدم إداري إلى Firebase ==========
+async function addAdminUserToFirebase() {
+    try {
+        if (typeof firebase === 'undefined') {
+            showNotification('❌ Firebase غير متاح', 'error');
+            return;
+        }
+        
+        // السماح فقط إذا كان هناك مستخدم مسجل دخولاً
+        const authUser = firebase.auth().currentUser;
+        if (!authUser) {
+            showNotification('ℹ️ سجّل الدخول كمدير لإضافة مدير افتراضي', 'info');
+            return;
+        }
+        
+        showNotification('🔄 جاري إضافة المستخدم الإداري...', 'info');
+        
+        const adminData = {
+            email: 'msdfrrt@gmail.com',
+            name: 'مدير النظام',
+            type: 'admin',
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            isActive: true,
+            lastLogin: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        
+        // البحث عن المستخدم
+        const snapshot = await firebase.firestore()
+            .collection('users')
+            .where('email', '==', 'msdfrrt@gmail.com')
+            .get();
+        
+        if (snapshot.empty) {
+            // إنشاء مستخدم جديد
+            await firebase.firestore().collection('users').add(adminData);
+            showNotification('✅ تم إضافة المستخدم الإداري إلى Firebase', 'success');
+        } else {
+            showNotification('ℹ️ المستخدم الإداري موجود بالفعل', 'info');
+        }
+        
+    } catch (error) {
+        console.error('❌ خطأ في إضافة المستخدم الإداري:', error);
+        showNotification('❌ فشل إضافة المستخدم الإداري', 'error');
+    }
+}
+
+// ========== تحديث دالة التعامل مع المفضلة ==========
+async function toggleWishlist(productId) {
     const product = products.find(p => p.id == productId);
     if (!product) return;
+    
+    // التحقق من تسجيل الدخول
+    if (!currentUser) {
+        showNotification('❌ يجب تسجيل الدخول أولاً', 'error');
+        openAuthModal();
+        return;
+    }
     
     const index = wishlist.findIndex(item => item.id == productId);
     
@@ -399,10 +1603,17 @@ function toggleWishlist(productId) {
         // Add to wishlist
         wishlist.push(product);
         showNotification('✅ تمت إضافة المنتج إلى المفضلة', 'success');
+        
+        // حفظ في Firebase
+        await saveWishlistItemToFirebase(productId);
+        
     } else {
         // Remove from wishlist
         wishlist.splice(index, 1);
         showNotification('✅ تمت إزالة المنتج من المفضلة', 'success');
+        
+        // حذف من Firebase
+        await removeWishlistItemFromFirebase(productId);
     }
     
     // Save to localStorage
@@ -413,610 +1624,77 @@ function toggleWishlist(productId) {
     updateProductWishlistButton(productId);
     
     // If wishlist modal is open, update it
-    if (document.getElementById('wishlistModal').style.display === 'flex') {
+    if (document.getElementById('wishlistModal') && document.getElementById('wishlistModal').style.display === 'flex') {
         showWishlist();
     }
 }
 
-function updateWishlistCount() {
-    const countElement = document.getElementById('wishlistCount');
-    if (countElement) {
-        if (wishlist.length > 0) {
-            countElement.textContent = wishlist.length;
-            countElement.style.display = 'flex';
-        } else {
-            countElement.style.display = 'none';
-        }
-    }
-}
-
-function updateProductWishlistButton(productId) {
-    const productCard = document.querySelector(`.product-card[data-product-id="${productId}"]`);
-    if (productCard) {
-        const wishlistBtn = productCard.querySelector('.wishlist-btn');
-        const isInWishlist = wishlist.some(item => item.id == productId);
-        
-        if (wishlistBtn) {
-            if (isInWishlist) {
-                wishlistBtn.classList.add('active');
-            } else {
-                wishlistBtn.classList.remove('active');
-            }
-        }
-    }
-}
-
-function showWishlist() {
-    const modal = document.getElementById('wishlistModal');
-    const container = document.getElementById('wishlistContainer');
-    
-    if (!modal || !container) return;
-    
-    if (wishlist.length === 0) {
-        container.innerHTML = `
-            <div class="empty-wishlist">
-                <i class="fas fa-heart" style="font-size: 4rem; margin-bottom: 1rem; color: #ccc;"></i>
-                <h3>قائمة المفضلة فارغة</h3>
-                <p>اضغط على زر القلب في أي منتج لإضافته إلى المفضلة</p>
-                <button class="btn btn-primary" onclick="closeWishlist()" style="margin-top: 1rem;">
-                    استمرار التسوق
-                </button>
-            </div>
-        `;
-    } else {
-        container.innerHTML = '';
-        wishlist.forEach(product => {
-            const card = document.createElement('div');
-            card.className = 'product-card';
-            card.innerHTML = `
-                <button class="wishlist-btn active" onclick="toggleWishlist(${product.id})">
-                    <i class="fas fa-heart"></i>
-                </button>
-                <div class="product-image">
-                    <img src="${product.image_url}" alt="${product.title}">
-                </div>
-                <div class="product-info">
-                    <h3 class="product-title">${product.title}</h3>
-                    <div class="product-price">${product.price} ريال</div>
-                    <button class="view-btn" onclick="showProductDetail(${product.id}); closeWishlist();">
-                        <i class="fas fa-eye"></i> عرض التفاصيل
-                    </button>
-                    <button class="view-btn" onclick="removeFromWishlist(${product.id})" style="margin-top: 0.5rem; background: #ff4757; color: white;">
-                        <i class="fas fa-trash"></i> حذف
-                    </button>
-                </div>
-            `;
-            container.appendChild(card);
-        });
-    }
-    
-    modal.style.display = 'flex';
-}
-
-function closeWishlist() {
-    document.getElementById('wishlistModal').style.display = 'none';
-}
-
-function removeFromWishlist(productId) {
-    wishlist = wishlist.filter(item => item.id != productId);
-    localStorage.setItem('webaidea_wishlist', JSON.stringify(wishlist));
-    updateWishlistCount();
-    showWishlist();
-    showNotification('✅ تم حذف المنتج من المفضلة', 'success');
-}
-
-// ========== Rating and Reviews System ==========
-async function loadReviews() {
+async function saveWishlistItemToFirebase(productId) {
     try {
-        const savedReviews = localStorage.getItem('webaidea_reviews');
-        if (savedReviews) {
-            reviews = JSON.parse(savedReviews);
-        }
+        if (!currentUser || !currentUser.uid || typeof firebase === 'undefined') return;
         
-        // Load from Supabase if available
-        if (window.webaideaSupabase) {
-            const { data, error } = await window.webaideaSupabase
-                .from('reviews')
-                .select('*');
-            
-            if (!error && data) {
-                reviews = data;
-            }
-        }
+        await firebase.firestore().collection('wishlist').add({
+            user_id: currentUser.uid,
+            product_id: productId,
+            added_at: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        
+        console.log('✅ تم حفظ العنصر في المفضلة على Firebase');
+        
     } catch (error) {
-        console.error('❌ خطأ في تحميل التقييمات:', error);
+        console.error('❌ خطأ في حفظ العنصر في المفضلة:', error);
     }
 }
 
-function submitReview(productId, rating, comment, categories = {}) {
-    if (!currentUser) {
-        showNotification('❌ يجب تسجيل الدخول لتقييم المنتج', 'error');
-        return;
-    }
-    
-    const review = {
-        id: Date.now(),
-        product_id: productId,
-        user_id: currentUser.email,
-        user_name: currentUser.name,
-        rating: rating,
-        comment: comment,
-        categories: categories,
-        created_at: new Date().toISOString()
-    };
-    
-    reviews.push(review);
-    localStorage.setItem('webaidea_reviews', JSON.stringify(reviews));
-    
-    // Save to Supabase if available
-    if (window.webaideaSupabase) {
-        window.webaideaSupabase
-            .from('reviews')
-            .insert([review])
-            .then(({ error }) => {
-                if (error) console.error('❌ خطأ في حفظ التقييم:', error);
+async function removeWishlistItemFromFirebase(productId) {
+    try {
+        if (!currentUser || !currentUser.uid || typeof firebase === 'undefined') return;
+        
+        const snapshot = await firebase.firestore()
+            .collection('wishlist')
+            .where('user_id', '==', currentUser.uid)
+            .where('product_id', '==', productId)
+            .get();
+        
+        if (!snapshot.empty) {
+            const batch = firebase.firestore().batch();
+            snapshot.docs.forEach(doc => {
+                batch.delete(doc.ref);
             });
-    }
-    
-    showNotification('✅ شكراً لتقييمك للمنتج!', 'success');
-    
-    // Update product display
-    renderProducts();
-    
-    // If in merchant panel, update reviews
-    if (document.getElementById('merchantPanel').style.display === 'block') {
-        loadMerchantReviews();
-    }
-}
-
-// ========== Offers and Discounts System ==========
-async function loadOffers() {
-    try {
-        const savedOffers = localStorage.getItem('webaidea_offers');
-        if (savedOffers) {
-            offers = JSON.parse(savedOffers);
+            await batch.commit();
+            console.log('✅ تم حذف العنصر من المفضلة على Firebase');
         }
         
-        // Apply offers to products
-        applyOffersToProducts();
     } catch (error) {
-        console.error('❌ خطأ في تحميل العروض:', error);
+        console.error('❌ خطأ في حذف العنصر من المفضلة:', error);
     }
 }
 
-function applyOffersToProducts() {
-    products.forEach(product => {
-        // Reset discount
-        delete product.discount;
+// ========== إضافة زر مزامنة مع Firebase ==========
+function addFirebaseSyncButton() {
+    // إضافة زر في لوحة الإدارة
+    const adminHeader = document.querySelector('.admin-header-top');
+    if (adminHeader) {
+        const syncBtn = document.createElement('button');
+        syncBtn.className = 'btn btn-secondary';
+        syncBtn.innerHTML = '<i class="fas fa-sync-alt"></i> مزامنة مع Firebase';
+        syncBtn.onclick = syncAllDataWithFirebase;
         
-        // Find active offers for this product
-        const activeOffers = offers.filter(offer => {
-            if (!offer.active) return false;
-            if (offer.end_date && new Date(offer.end_date) < new Date()) return false;
-            
-            // Check if product is included in offer
-            if (offer.products && offer.products.length > 0) {
-                return offer.products.includes(product.id.toString());
-            }
-            
-            // Merchant-specific offers
-            if (offer.merchant_id && offer.merchant_id === product.merchant_id) {
-                return true;
-            }
-            
-            return false;
-        });
-        
-        // Apply the highest discount
-        if (activeOffers.length > 0) {
-            const highestDiscount = Math.max(...activeOffers.map(o => o.value));
-            product.discount = highestDiscount;
-        }
-    });
-}
-
-function openOffersModal() {
-    const modal = document.getElementById('offersModal');
-    const container = document.getElementById('offersContainer');
-    
-    if (!modal || !container) return;
-    
-    const activeOffers = offers.filter(offer => 
-        offer.active && (!offer.end_date || new Date(offer.end_date) >= new Date())
-    );
-    
-    if (activeOffers.length === 0) {
-        container.innerHTML = `
-            <div style="text-align: center; padding: 3rem; color: #666;">
-                <i class="fas fa-tag" style="font-size: 3rem; margin-bottom: 1rem; color: #ccc;"></i>
-                <h3>لا توجد عروض نشطة حالياً</h3>
-                <p>تابعنا للاطلاع على أحدث العروض والخصومات</p>
-            </div>
-        `;
-    } else {
-        container.innerHTML = '';
-        activeOffers.forEach(offer => {
-            const offerElement = document.createElement('div');
-            offerElement.className = 'offer-card';
-            
-            const offerTypeText = offer.type === 'percentage' ? 'خصم %' : 
-                                offer.type === 'fixed' ? 'خصم ثابت' : 'عرض مجموعة';
-            
-            offerElement.innerHTML = `
-                <div class="offer-info">
-                    <h4>${offer.name}</h4>
-                    <div class="offer-details">
-                        <span class="offer-detail">${offerTypeText}</span>
-                        <span class="offer-detail">${offer.value} ${offer.type === 'percentage' ? '%' : 'ريال'}</span>
-                        ${offer.code ? `<span class="offer-detail">الكود: ${offer.code}</span>` : ''}
-                        ${offer.end_date ? `<span class="offer-detail">ينتهي: ${offer.end_date.split('T')[0]}</span>` : ''}
-                    </div>
-                </div>
-                ${currentUser && (currentUser.type === 'admin' || currentUser.email === offer.merchant_id) ? `
-                    <div class="action-buttons">
-                        <button class="action-btn btn-remove" onclick="deleteOffer(${offer.id})">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </div>
-                ` : ''}
-            `;
-            
-            container.appendChild(offerElement);
-        });
+        adminHeader.appendChild(syncBtn);
     }
-    
-    modal.style.display = 'flex';
 }
 
-function closeOffersModal() {
-    document.getElementById('offersModal').style.display = 'none';
-}
-
-function openAddOfferModal() {
-    if (!currentUser || !(currentUser.type === 'admin' || currentUser.type === 'merchant')) {
-        showNotification('❌ يجب أن تكون تاجراً أو مديراً لإضافة عروض', 'error');
+// ========== تحديث دالة showAdminPanel ==========
+function showAdminPanel() {
+    if (!isAdminLoggedIn) {
+        alert('❌ يجب أن تكون مديراً للدخول');
         return;
     }
     
-    const modal = document.createElement('div');
-    modal.id = 'addOfferModal';
-    modal.style.cssText = `
-        position: fixed;
-        top: 0; right: 0;
-        width: 100%; height: 100%;
-        background: rgba(0,0,0,0.7);
-        z-index: 2000;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        backdrop-filter: blur(5px);
-    `;
+    const adminPanel = document.getElementById('adminPanel');
+    if (!adminPanel) return;
     
-    // Get merchant's products if applicable
-    const merchantProducts = currentUser.type === 'merchant' 
-        ? products.filter(p => p.merchant_id === currentUser.email)
-        : [];
-    
-    modal.innerHTML = `
-        <div style="background: white; padding: 2rem; border-radius: 12px; width: 90%; max-width: 500px; max-height: 90vh; overflow-y: auto;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                <h2 style="margin: 0; color: #333;">
-                    <i class="fas fa-tag"></i> إضافة عرض جديد
-                </h2>
-                <span onclick="closeAddOfferModal()" style="font-size: 1.5rem; cursor: pointer; color: #666;">&times;</span>
-            </div>
-            
-            <form id="addOfferForm" onsubmit="handleAddOffer(event)">
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">اسم العرض *</label>
-                    <input type="text" id="offerName" required style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;" placeholder="مثال: خصم الصيف">
-                </div>
-                
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">نوع العرض *</label>
-                    <select id="offerType" required style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;">
-                        <option value="">اختر نوع العرض</option>
-                        <option value="percentage">نسبة مئوية</option>
-                        <option value="fixed">مبلغ ثابت</option>
-                    </select>
-                </div>
-                
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">قيمة العرض *</label>
-                    <input type="number" id="offerValue" required min="1" style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;" placeholder="مثال: 30">
-                </div>
-                
-                ${currentUser.type === 'merchant' && merchantProducts.length > 0 ? `
-                    <div style="margin-bottom: 1.5rem;">
-                        <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">المنتجات المشمولة</label>
-                        <select id="offerProducts" multiple style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px; height: 120px;">
-                            ${merchantProducts.map(p => `<option value="${p.id}">${p.title} - ${p.price} ريال</option>`).join('')}
-                        </select>
-                        <p style="color: #666; font-size: 0.9rem; margin-top: 0.5rem;">
-                            <i class="fas fa-info-circle"></i> اضغط مع الاستمرار على Ctrl لاختيار أكثر من منتج
-                        </p>
-                    </div>
-                ` : ''}
-                
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">تاريخ النهاية (اختياري)</label>
-                    <input type="date" id="offerEndDate" style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;">
-                </div>
-                
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">كود الخصم (اختياري)</label>
-                    <input type="text" id="offerCode" style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;" placeholder="مثال: SUMMER2024">
-                </div>
-                
-                <button type="submit" style="background: linear-gradient(135deg, #4361ee, #3a0ca3); color: white; width: 100%; padding: 1rem; border-radius: 8px; border: none; font-weight: 600; cursor: pointer;">
-                    <i class="fas fa-tag"></i> إضافة العرض
-                </button>
-            </form>
-        </div>
-    `;
-    
-    document.body.appendChild(modal);
-}
-
-function closeAddOfferModal() {
-    const modal = document.getElementById('addOfferModal');
-    if (modal) modal.remove();
-}
-
-function handleAddOffer(event) {
-    event.preventDefault();
-    
-    const name = document.getElementById('offerName').value.trim();
-    const type = document.getElementById('offerType').value;
-    const value = parseFloat(document.getElementById('offerValue').value);
-    const endDate = document.getElementById('offerEndDate').value;
-    const code = document.getElementById('offerCode').value.trim();
-    const productsSelect = document.getElementById('offerProducts');
-    
-    if (!name || !type || !value) {
-        showNotification('❌ يرجى ملء جميع الحقول المطلوبة', 'error');
-        return;
-    }
-    
-    const selectedProducts = productsSelect ? 
-        Array.from(productsSelect.selectedOptions).map(option => option.value) : 
-        [];
-    
-    const offer = {
-        id: Date.now(),
-        name: name,
-        type: type,
-        value: value,
-        products: selectedProducts,
-        merchant_id: currentUser.email,
-        active: true,
-        start_date: new Date().toISOString(),
-        end_date: endDate || null,
-        code: code || null,
-        created_at: new Date().toISOString()
-    };
-    
-    offers.push(offer);
-    localStorage.setItem('webaidea_offers', JSON.stringify(offers));
-    
-    // Apply offers to products
-    applyOffersToProducts();
-    
-    // Re-render products
-    renderProducts();
-    
-    closeAddOfferModal();
-    showNotification('✅ تم إضافة العرض بنجاح', 'success');
-    
-    // Refresh offers display if open
-    if (document.getElementById('offersModal').style.display === 'flex') {
-        openOffersModal();
-    }
-}
-
-function deleteOffer(offerId) {
-    if (!confirm('هل تريد حذف هذا العرض؟')) return;
-    
-    offers = offers.filter(offer => offer.id != offerId);
-    localStorage.setItem('webaidea_offers', JSON.stringify(offers));
-    
-    // Re-apply offers
-    applyOffersToProducts();
-    renderProducts();
-    
-    showNotification('✅ تم حذف العرض بنجاح', 'success');
-    
-    // Refresh offers display
-    openOffersModal();
-}
-
-// ========== Blog System ==========
-async function loadBlogs() {
-    try {
-        blogs = [
-            {
-                id: 1,
-                title: "10 نصائح لزيادة مبيعات متجرك الإلكتروني",
-                excerpt: "تعرف على أهم الاستراتيجيات لتحسين مبيعات متجرك الإلكتروني وجذب المزيد من العملاء.",
-                image: "https://images.unsplash.com/photo-1559136555-9303baea8ebd?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-                author: "فريق ويب أيديا",
-                date: "2024-01-15",
-                category: "نصائح تسويقية"
-            },
-            {
-                id: 2,
-                title: "كيف تختار أفضل منتج للعرض في متجرك؟",
-                excerpt: "دليل شامل لاختيار المنتجات المناسبة لمتجرك الإلكتروني وتحقيق أعلى ربحية.",
-                image: "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-                author: "فريق ويب أيديا",
-                date: "2024-01-10",
-                category: "إدارة المنتجات"
-            },
-            {
-                id: 3,
-                title: "أهم اتجاهات التجارة الإلكترونية في 2024",
-                excerpt: "استكشف أحدث اتجاهات التجارة الإلكترونية وكيفية الاستفادة منها في تطوير أعمالك.",
-                image: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-                author: "فريق ويب أيديا",
-                date: "2024-01-05",
-                category: "اتجاهات تقنية"
-            },
-            {
-                id: 4,
-                title: "كيفية تحسين صور المنتجات لجذب العملاء",
-                excerpt: "نصائح عملية لالتقاط صور احترافية لمنتجاتك تزيد من معدل التحويل والمبيعات.",
-                image: "https://images.unsplash.com/photo-1498049794561-7780e7231661?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-                author: "فريق ويب أيديا",
-                date: "2023-12-28",
-                category: "تصوير المنتجات"
-            }
-        ];
-        
-        renderBlogs();
-    } catch (error) {
-        console.error('❌ خطأ في تحميل المدونة:', error);
-    }
-}
-
-function renderBlogs() {
-    const container = document.getElementById('blogContainer');
-    if (!container) return;
-    
-    container.innerHTML = '';
-    
-    blogs.forEach(blog => {
-        const card = document.createElement('div');
-        card.className = 'blog-card';
-        card.innerHTML = `
-            <div class="blog-image">
-                <img src="${blog.image}" alt="${blog.title}">
-            </div>
-            <div class="blog-content">
-                <span style="background: #4361ee; color: white; padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.8rem; margin-bottom: 1rem; display: inline-block;">
-                    ${blog.category}
-                </span>
-                <h3>${blog.title}</h3>
-                <div class="blog-meta">
-                    <span><i class="fas fa-user"></i> ${blog.author}</span>
-                    <span><i class="fas fa-calendar"></i> ${blog.date}</span>
-                </div>
-                <p class="blog-excerpt">${blog.excerpt}</p>
-                <a href="javascript:void(0);" class="view-btn" style="width: auto; margin-top: 0;">
-                    <i class="fas fa-book-reader"></i> قراءة المقال
-                </a>
-            </div>
-        `;
-        container.appendChild(card);
-    });
-}
-
-// ========== AI Assistant ==========
-function initializeAIAssistant() {
-    // Initialize AI chat
-    const savedMessages = localStorage.getItem('webaidea_ai_messages');
-    if (savedMessages) {
-        const messages = JSON.parse(savedMessages);
-        const messagesContainer = document.getElementById('aiMessages');
-        if (messagesContainer) {
-            messagesContainer.innerHTML = '';
-            messages.forEach(msg => {
-                const messageDiv = document.createElement('div');
-                messageDiv.className = `ai-message ${msg.sender}`;
-                messageDiv.innerHTML = `<p>${msg.text}</p>`;
-                messagesContainer.appendChild(messageDiv);
-            });
-            messagesContainer.scrollTop = messagesContainer.scrollHeight;
-        }
-    }
-}
-
-function toggleAIChat() {
-    const chat = document.getElementById('aiChat');
-    chat.classList.toggle('active');
-}
-
-function handleAIKeyPress(event) {
-    if (event.key === 'Enter') {
-        sendAIMessage();
-    }
-}
-
-function sendAIMessage() {
-    const input = document.getElementById('aiInput');
-    const message = input.value.trim();
-    
-    if (!message) return;
-    
-    // Add user message
-    addAIMessage(message, 'user');
-    input.value = '';
-    
-    // Get AI response
-    setTimeout(() => {
-        const aiResponse = getAIResponse(message);
-        addAIMessage(aiResponse, 'bot');
-    }, 1000);
-}
-
-function addAIMessage(text, sender) {
-    const messagesContainer = document.getElementById('aiMessages');
-    const messageDiv = document.createElement('div');
-    messageDiv.className = `ai-message ${sender}`;
-    messageDiv.innerHTML = `<p>${text}</p>`;
-    messagesContainer.appendChild(messageDiv);
-    
-    // Save to localStorage
-    const savedMessages = localStorage.getItem('webaidea_ai_messages');
-    const messages = savedMessages ? JSON.parse(savedMessages) : [];
-    messages.push({ text, sender, timestamp: new Date().toISOString() });
-    localStorage.setItem('webaidea_ai_messages', JSON.stringify(messages.slice(-20))); // Keep last 20 messages
-    
-    // Scroll to bottom
-    messagesContainer.scrollTop = messagesContainer.scrollHeight;
-}
-
-function getAIResponse(message) {
-    const lowerMessage = message.toLowerCase();
-    
-    // Simple AI responses based on keywords
-    if (lowerMessage.includes('مرحبا') || lowerMessage.includes('اهلا') || lowerMessage.includes('السلام')) {
-        return "مرحباً بك! كيف يمكنني مساعدتك اليوم؟";
-    }
-    
-    if (lowerMessage.includes('منتج') || lowerMessage.includes('سلعة')) {
-        return "يمكنني مساعدتك في: 1) نصائح لاختيار المنتجات المناسبة 2) كيفية كتابة وصف جيد 3) تحديد السعر المناسب 4) تحسين صور المنتج";
-    }
-    
-    if (lowerMessage.includes('سعر') || lowerMessage.includes('تكلفة')) {
-        return "لحساب السعر المناسب: سعر التكلفة + هامش الربح (20-50%) + مصاريف الشحن + العمولة. أنصح بدراسة أسعار المنافسين.";
-    }
-    
-    if (lowerMessage.includes('تسويق') || lowerMessage.includes('ترويج')) {
-        return "نصائح تسويقية: 1) استخدم وسائل التواصل الاجتماعي 2) أنشئ محتوى مفيد 3) قدم عروض ترويجية 4) استخدم الإعلانات الممولة 5) اطلب من العملاء تقييم المنتجات";
-    }
-    
-    if (lowerMessage.includes('مبيعات') || lowerMessage.includes('ربح')) {
-        return "لزيادة المبيعات: 1) حسن صور المنتجات 2) اكتب أوصافاً مفصلة 3) قدم خدمة عملاء ممتازة 4) استخدم التقييمات 5) قدم عروضاً موسمية";
-    }
-    
-    if (lowerMessage.includes('مساعدة') || lowerMessage.includes('مساعده')) {
-        return "يمكنني مساعدتك في: 1) نصائح تسويقية 2) إدارة المنتجات 3) حساب الأسعار 4) تحسين المبيعات 5) خدمة العملاء";
-    }
-    
-    return "شكراً لسؤالك! أنا مساعد ويب أيديا الذكي، يمكنني تقديم نصائح في: 1) التجارة الإلكترونية 2) التسويق 3) إدارة المنتجات 4) خدمة العملاء. كيف يمكنني مساعدتك بشكل محدد؟";
-}
-
-// ========== Merchant Panel Functions ==========
-function showMerchantPanel() {
-    if (!isMerchantLoggedIn && !isAdminLoggedIn) {
-        alert('❌ يجب أن تكون تاجراً للدخول');
-        return;
-    }
-    
-    const merchantPanel = document.getElementById('merchantPanel');
-    if (!merchantPanel) return;
-    
-    merchantPanel.style.display = 'block';
+    adminPanel.style.display = 'block';
     
     // Hide main site sections
     const sectionsToHide = ['.main-image-section', '.hero', '.products-section', '.blog-section', '.how-section', '.footer'];
@@ -1029,701 +1707,303 @@ function showMerchantPanel() {
     const navbar = document.querySelector('.navbar');
     if (navbar) navbar.style.display = 'none';
     
-    // إخفاء أزرار النشر الثابتة
-    const postBtn = document.getElementById('merchantPostBtn');
-    if (postBtn) postBtn.style.display = 'none';
-    
-    // تحميل بيانات التاجر
-    loadMerchantData();
-    
-    showNotification('🎉 مرحباً بك في لوحة التاجر', 'success');
-}
-
-function loadMerchantData() {
-    // Update merchant name
-    const merchantNameElement = document.getElementById('merchantName');
-    if (merchantNameElement && currentUser) {
-        merchantNameElement.textContent = currentUser.name;
+    // Load admin data
+    if (typeof loadAdminData === 'function') {
+        loadAdminData();
     }
     
-    // Update merchant stats
-    updateMerchantStats();
+    // إضافة زر المزامنة
+    addFirebaseSyncButton();
     
-    // Load merchant products
-    loadMerchantProducts();
-    
-    // Load merchant offers
-    loadMerchantOffers();
-    
-    // Load merchant reviews
-    loadMerchantReviews();
-    
-    // Initialize charts
-    initializeMerchantCharts();
-    
-    // Load reports
-    loadMerchantReports();
+    showNotification('👑 مرحباً بك في لوحة الإدارة', 'success');
 }
 
-function updateMerchantStats() {
-    if (!currentUser) return;
-    
-    const merchantProducts = products.filter(p => p.merchant_id === currentUser.email);
-    const merchantReviews = reviews.filter(r => {
-        const product = products.find(p => p.id === r.product_id);
-        return product && product.merchant_id === currentUser.email;
-    });
-    
-    // Calculate average rating
-    const avgRating = merchantReviews.length > 0
-        ? (merchantReviews.reduce((sum, r) => sum + r.rating, 0) / merchantReviews.length).toFixed(1)
-        : 0;
-    
-    // Calculate monthly sales (simulated)
-    const monthlySales = merchantProducts.length * 500; // Simulated sales
-    
-    // Calculate revenue (simulated)
-    const revenue = merchantProducts.length * 1500; // Simulated revenue
-    
-    // Update stats
-    document.getElementById('merchantTotalProducts').textContent = merchantProducts.length;
-    document.getElementById('merchantTotalSales').textContent = monthlySales.toLocaleString();
-    document.getElementById('merchantAvgRating').textContent = avgRating;
-    document.getElementById('merchantRevenue').textContent = revenue.toLocaleString();
-}
-
-function loadMerchantProducts() {
-    if (!currentUser) return;
-    
-    const tableBody = document.getElementById('merchantProductsTableBody');
-    if (!tableBody) return;
-    
-    const merchantProducts = products.filter(p => p.merchant_id === currentUser.email);
-    
-    tableBody.innerHTML = '';
-    
-    if (merchantProducts.length === 0) {
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="7" style="text-align: center; padding: 2rem; color: #666;">
-                    <i class="fas fa-box-open" style="font-size: 2rem; margin-bottom: 1rem; color: #ccc;"></i>
-                    <h4>لا توجد منتجات حالياً</h4>
-                    <button class="btn btn-primary" onclick="openMerchantAddProductModal()" style="margin-top: 1rem;">
-                        <i class="fas fa-plus"></i> إضافة منتج جديد
-                    </button>
-                </td>
-            </tr>
-        `;
-        return;
-    }
-    
-    merchantProducts.forEach(product => {
-        const productReviews = reviews.filter(r => r.product_id === product.id);
-        const avgRating = productReviews.length > 0
-            ? (productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length).toFixed(1)
-            : 0;
+// ========== دالة تسجيل الدخول بحساب Google ==========
+async function signInWithGoogle() {
+    try {
+        showNotification('🔄 جارٍ تسجيل الدخول بحساب Google...', 'info');
         
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td>
-                <img src="${product.image_url || 'https://via.placeholder.com/50'}" 
-                     style="width: 50px; height: 50px; object-fit: cover; border-radius: 5px;"
-                     onerror="this.src='https://via.placeholder.com/50'">
-            </td>
-            <td>${product.title || 'بدون عنوان'}</td>
-            <td>${product.price || 0} ريال</td>
-            <td>${Math.floor(Math.random() * 100)}</td> <!-- Simulated sales -->
-            <td>
-                <div class="rating-stars" style="justify-content: flex-end;">
-                    ${getStarRating(avgRating)}
-                    <span style="margin-right: 5px; font-size: 0.9rem;">${avgRating}</span>
-                </div>
-            </td>
-            <td>
-                <span style="padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.85rem; background: ${product.featured ? '#ffb300' : '#20c997'}; color: white;">
-                    ${product.featured ? 'مميز' : 'نشط'}
-                </span>
-            </td>
-            <td>
-                <div class="action-buttons">
-                    <button class="action-btn btn-view" onclick="showProductDetail(${product.id})">
-                        <i class="fas fa-eye"></i> عرض
-                    </button>
-                    <button class="action-btn btn-approve" onclick="editProduct(${product.id})">
-                        <i class="fas fa-edit"></i> تعديل
-                    </button>
-                    <button class="action-btn btn-remove" onclick="deleteProduct(${product.id})">
-                        <i class="fas fa-trash"></i> حذف
-                    </button>
-                </div>
-            </td>
-        `;
-        tableBody.appendChild(row);
-    });
-}
-
-function loadMerchantOffers() {
-    if (!currentUser) return;
-    
-    const container = document.getElementById('merchantOffersContainer');
-    if (!container) return;
-    
-    const merchantOffers = offers.filter(o => o.merchant_id === currentUser.email);
-    
-    if (merchantOffers.length === 0) {
-        container.innerHTML = `
-            <div style="text-align: center; padding: 3rem; color: #666;">
-                <i class="fas fa-tag" style="font-size: 3rem; margin-bottom: 1rem; color: #ccc;"></i>
-                <h3>لا توجد عروض حالياً</h3>
-                <p>قم بإضافة عروض لجذب المزيد من العملاء</p>
-                <button class="btn btn-primary" onclick="openMerchantAddOfferModal()" style="margin-top: 1rem;">
-                    <i class="fas fa-plus"></i> إضافة عرض جديد
-                </button>
-            </div>
-        `;
-        return;
-    }
-    
-    container.innerHTML = '';
-    merchantOffers.forEach(offer => {
-        const offerElement = document.createElement('div');
-        offerElement.className = 'offer-card';
-        
-        const offerTypeText = offer.type === 'percentage' ? 'خصم %' : 'خصم ثابت';
-        const isActive = offer.active && (!offer.end_date || new Date(offer.end_date) >= new Date());
-        
-        offerElement.innerHTML = `
-            <div class="offer-info">
-                <h4>${offer.name}</h4>
-                <div class="offer-details">
-                    <span class="offer-detail" style="background: ${isActive ? '#20c997' : '#6c757d'}; color: white;">
-                        ${isActive ? 'نشط' : 'منتهي'}
-                    </span>
-                    <span class="offer-detail">${offerTypeText}</span>
-                    <span class="offer-detail">${offer.value} ${offer.type === 'percentage' ? '%' : 'ريال'}</span>
-                    ${offer.end_date ? `<span class="offer-detail">ينتهي: ${offer.end_date.split('T')[0]}</span>` : ''}
-                </div>
-            </div>
-            <div class="action-buttons">
-                <button class="action-btn ${isActive ? 'btn-remove' : 'btn-approve'}" onclick="toggleOfferStatus(${offer.id})">
-                    <i class="fas fa-power-off"></i> ${isActive ? 'إيقاف' : 'تفعيل'}
-                </button>
-                <button class="action-btn btn-remove" onclick="deleteOffer(${offer.id})">
-                    <i class="fas fa-trash"></i> حذف
-                </button>
-            </div>
-        `;
-        
-        container.appendChild(offerElement);
-    });
-}
-
-function loadMerchantReviews() {
-    if (!currentUser) return;
-    
-    const tableBody = document.getElementById('merchantReviewsTableBody');
-    if (!tableBody) return;
-    
-    // Get reviews for merchant's products
-    const merchantReviews = reviews.filter(r => {
-        const product = products.find(p => p.id === r.product_id);
-        return product && product.merchant_id === currentUser.email;
-    });
-    
-    tableBody.innerHTML = '';
-    
-    if (merchantReviews.length === 0) {
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="6" style="text-align: center; padding: 2rem; color: #666;">
-                    <i class="fas fa-star" style="font-size: 2rem; margin-bottom: 1rem; color: #ccc;"></i>
-                    <h4>لا توجد تقييمات بعد</h4>
-                </td>
-            </tr>
-        `;
-        return;
-    }
-    
-    merchantReviews.slice(0, 10).forEach(review => {
-        const product = products.find(p => p.id === review.product_id);
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td>${product ? product.title : 'منتج محذوف'}</td>
-            <td>${review.user_name || review.user_id}</td>
-            <td>
-                <div class="rating-stars" style="justify-content: flex-end;">
-                    ${getStarRating(review.rating)}
-                </div>
-            </td>
-            <td>${review.comment.substring(0, 50)}${review.comment.length > 50 ? '...' : ''}</td>
-            <td>${review.created_at.split('T')[0]}</td>
-            <td>
-                <button class="action-btn btn-view" onclick="viewReviewDetail(${review.id})">
-                    <i class="fas fa-eye"></i> عرض
-                </button>
-            </td>
-        `;
-        tableBody.appendChild(row);
-    });
-}
-
-function initializeMerchantCharts() {
-    // Sales Chart
-    const salesCtx = document.getElementById('salesChart');
-    if (salesCtx) {
-        const salesChart = new Chart(salesCtx.getContext('2d'), {
-            type: 'line',
-            data: {
-                labels: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو'],
-                datasets: [{
-                    label: 'المبيعات',
-                    data: [12000, 19000, 15000, 25000, 22000, 30000],
-                    borderColor: '#4361ee',
-                    backgroundColor: 'rgba(67, 97, 238, 0.1)',
-                    borderWidth: 2,
-                    fill: true
-                }]
-            },
-            options: {
-                responsive: true,
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        rtl: true
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function(value) {
-                                return value.toLocaleString() + ' ر.س';
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    }
-    
-    // Distribution Chart
-    const distributionCtx = document.getElementById('distributionChart');
-    if (distributionCtx) {
-        const distributionChart = new Chart(distributionCtx.getContext('2d'), {
-            type: 'doughnut',
-            data: {
-                labels: ['الكترونيات', 'ملابس', 'أثاث', 'أخرى'],
-                datasets: [{
-                    data: [40, 25, 20, 15],
-                    backgroundColor: [
-                        '#4361ee',
-                        '#20c997',
-                        '#ffb300',
-                        '#6c757d'
-                    ]
-                }]
-            },
-            options: {
-                responsive: true,
-                plugins: {
-                    legend: {
-                        position: 'right',
-                        rtl: true
-                    }
-                }
-            }
-        });
-    }
-    
-    // Yearly Sales Chart
-    const yearlyCtx = document.getElementById('yearlySalesChart');
-    if (yearlyCtx) {
-        const yearlyChart = new Chart(yearlyCtx.getContext('2d'), {
-            type: 'bar',
-            data: {
-                labels: ['2020', '2021', '2022', '2023', '2024'],
-                datasets: [{
-                    label: 'المبيعات السنوية',
-                    data: [50000, 75000, 120000, 180000, 220000],
-                    backgroundColor: '#20c997'
-                }]
-            },
-            options: {
-                responsive: true,
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        rtl: true
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function(value) {
-                                return value.toLocaleString() + ' ر.س';
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    }
-}
-
-function loadMerchantReports() {
-    if (!currentUser) return;
-    
-    // Update monthly report
-    document.getElementById('monthlySales').textContent = '150,000';
-    document.getElementById('monthlyProducts').textContent = '45';
-    document.getElementById('monthlyAvgPrice').textContent = '1,200';
-    
-    // Update achievements
-    const merchantProducts = products.filter(p => p.merchant_id === currentUser.email);
-    const merchantReviews = reviews.filter(r => {
-        const product = products.find(p => p.id === r.product_id);
-        return product && product.merchant_id === currentUser.email;
-    });
-    
-    document.getElementById('achievementProducts').textContent = merchantProducts.length;
-    document.getElementById('achievementReviews').textContent = merchantReviews.length;
-    
-    // Calculate average rating
-    const avgRating = merchantReviews.length > 0
-        ? (merchantReviews.reduce((sum, r) => sum + r.rating, 0) / merchantReviews.length).toFixed(1)
-        : 0;
-    document.getElementById('achievementRating').textContent = avgRating;
-    
-    // Load top products
-    const topProductsList = document.getElementById('topProductsList');
-    if (topProductsList) {
-        topProductsList.innerHTML = '';
-        merchantProducts.slice(0, 5).forEach(product => {
-            const li = document.createElement('li');
-            li.innerHTML = `
-                <span>${product.title}</span>
-                <strong>${Math.floor(Math.random() * 100)} مبيع</strong>
-            `;
-            topProductsList.appendChild(li);
-        });
-    }
-    
-    // Load recent reviews
-    const recentReviewsList = document.getElementById('recentReviewsList');
-    if (recentReviewsList) {
-        recentReviewsList.innerHTML = '';
-        const recentReviews = merchantReviews.slice(0, 5);
-        if (recentReviews.length === 0) {
-            recentReviewsList.innerHTML = '<li>لا توجد تقييمات بعد</li>';
+        if (typeof firebase !== 'undefined') {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            const result = await firebase.auth().signInWithPopup(provider);
+            
+            const user = result.user;
+            showNotification('✅ تم تسجيل الدخول بنجاح!', 'success');
+            
+            // إغلاق نافذة المصادقة
+            closeModal();
+            
+            return user;
         } else {
-            recentReviews.forEach(review => {
-                const product = products.find(p => p.id === review.product_id);
-                const li = document.createElement('li');
-                li.innerHTML = `
-                    <div>
-                        <strong>${product ? product.title : 'منتج'}</strong>
-                        <div class="rating-stars" style="font-size: 0.8rem;">
-                            ${getStarRating(review.rating)}
-                        </div>
-                    </div>
-                `;
-                recentReviewsList.appendChild(li);
-            });
+            showNotification('❌ خدمة Google غير متاحة حالياً', 'error');
+        }
+    } catch (error) {
+        console.error('❌ خطأ في تسجيل الدخول بـ Google:', error);
+        showNotification('❌ فشل تسجيل الدخول بحساب Google', 'error');
+    }
+}
+
+// ========== التهيئة النهائية ==========
+
+// تحديث القائمة في نهاية script.js
+window.openAuthModal = openAuthModal;
+window.closeModal = closeModal;
+window.closeDetailModal = closeDetailModal;
+window.switchAuthMode = switchAuthMode;
+window.handleAuth = handleAuth;
+window.updateUI = updateUI;
+window.logoutUser = logoutUser;
+window.showAdminPanel = showAdminPanel;
+window.showMainSite = showMainSite;
+window.loadAdminData = loadAdminData;
+window.updateAdminStats = updateAdminStats;
+window.loadAdminProducts = loadAdminProducts;
+window.loadMerchants = loadMerchants;
+window.loadFeaturedProducts = loadFeaturedProducts;
+window.setupAdminEventListeners = setupAdminEventListeners;
+window.switchAdminTab = switchAdminTab;
+window.handleImageUpload = handleImageUpload;
+window.displayImagePreview = displayImagePreview;
+window.removeImage = removeImage;
+window.handleAdminAddProduct = handleAdminAddProduct;
+window.resetAdminForm = resetAdminForm;
+window.resetSettings = resetSettings;
+window.saveSettings = saveSettings;
+window.redirectToInstagram = redirectToInstagram;
+window.toggleMenu = toggleMenu;
+window.showNotification = showNotification;
+window.toggleWishlist = toggleWishlist;
+window.showWishlist = showWishlist;
+window.closeWishlist = closeWishlist;
+window.removeFromWishlist = removeFromWishlist;
+window.openOffersModal = openOffersModal;
+window.closeOffersModal = closeOffersModal;
+window.openAddOfferModal = openAddOfferModal;
+window.closeAddOfferModal = closeAddOfferModal;
+window.handleAddOffer = handleAddOffer;
+window.deleteOffer = deleteOffer;
+window.showProductDetail = showProductDetail;
+window.hoverStar = hoverStar;
+window.selectStar = selectStar;
+window.submitProductReview = submitProductReview;
+window.showMerchantPanel = showMerchantPanel;
+window.loadMerchantData = loadMerchantData;
+window.updateMerchantStats = updateMerchantStats;
+window.loadMerchantProducts = loadMerchantProducts;
+window.loadMerchantOffers = loadMerchantOffers;
+window.loadMerchantReviews = loadMerchantReviews;
+window.initializeMerchantCharts = initializeMerchantCharts;
+window.loadMerchantReports = loadMerchantReports;
+window.openMerchantAddProductModal = openMerchantAddProductModal;
+window.openMerchantAddOfferModal = openMerchantAddOfferModal;
+window.toggleOfferStatus = toggleOfferStatus;
+window.toggleFeatured = toggleFeatured;
+window.deleteProduct = deleteProduct;
+window.editProduct = editProduct;
+window.viewReviewDetail = viewReviewDetail;
+window.viewMerchantDetails = viewMerchantDetails;
+window.viewUserDetails = viewUserDetails;
+window.deleteReview = deleteReview;
+window.openMerchantAdModal = openMerchantAdModal;
+window.closeMerchantAdModal = closeMerchantAdModal;
+window.handleAddProduct = handleAddProduct;
+window.loadAllUsers = loadAllUsers;
+window.loadAllReviews = loadAllReviews;
+window.toggleAIChat = toggleAIChat;
+window.handleAIKeyPress = handleAIKeyPress;
+window.sendAIMessage = sendAIMessage;
+window.makeUserMerchant = makeUserMerchant;
+window.removeMerchant = removeMerchant;
+window.makeUserAdmin = makeUserAdmin;
+window.readFileAsBase64 = readFileAsBase64;
+window.syncAllDataWithFirebase = syncAllDataWithFirebase;
+window.setupUserProfile = setupUserProfile;
+window.loadUserSpecificData = loadUserSpecificData;
+window.signInWithGoogle = signInWithGoogle;
+window.addAdminUserToFirebase = addAdminUserToFirebase;
+window.syncProductsToFirebase = syncProductsToFirebase;
+window.syncUsersToFirebase = syncUsersToFirebase;
+window.syncWishlistsToFirebase = syncWishlistsToFirebase;
+
+// دالة جديدة لعرض الرسائل حسب المستخدم
+function showUserSpecificNotification() {
+    if (currentUser && !isAdminLoggedIn) {
+        showNotification(`👋 مرحباً ${currentUser.name || currentUser.email}! يمكنك الآن رؤية بياناتك الخاصة فقط.`, 'info');
+    }
+}
+
+console.log("✅ نظام Firebase جاهز للعمل مع إصلاح اختلاط البيانات!");
+
+// Initialize AITools globally
+window.AITools = {
+    quickQuestion: function(question) {
+        const input = document.getElementById('aiInput');
+        if (input) {
+            input.value = question;
+            sendAIMessage();
         }
     }
+};
+
+// 🔧 إضافة مستمع حدث عند تسجيل الدخول
+document.addEventListener('userLoggedIn', function() {
+    console.log('🔔 حدث تسجيل دخول مستخدم');
+    showUserSpecificNotification();
+});
+
+// 🔧 تحديث دالة updateUI لإرسال الحدث
+function updateUI() {
+    // الكود الحالي لـ updateUI (يجب أن يكون موجوداً)
+    const userInfo = document.getElementById('userInfo');
+    const userName = document.getElementById('userName');
+    const loginBtn = document.querySelector('.login-btn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const adminBtn = document.getElementById('adminDashboardBtn');
+    const merchantBtn = document.getElementById('merchantPanelBtn');
     
-    // Load notifications
-    const notificationsList = document.getElementById('notificationsList');
-    if (notificationsList) {
-        const notifications = [
-            'طلب جديد على منتج "ساعة ذكية"',
-            'تقييم جديد 5 نجوم على منتجك',
-            'عرضك سينتهي خلال 3 أيام',
-            'ارتفاع في مبيعات هذا الأسبوع بنسبة 15%'
-        ];
+    if (currentUser) {
+        // تحديث معلومات المستخدم
+        if (userName) {
+            userName.textContent = currentUser.name || currentUser.email;
+        }
+        if (userInfo) {
+            userInfo.style.display = 'flex';
+        }
+        if (loginBtn) {
+            loginBtn.style.display = 'none';
+        }
+        if (logoutBtn) {
+            logoutBtn.style.display = 'flex';
+        }
         
-        notificationsList.innerHTML = '';
-        notifications.forEach(notification => {
-            const li = document.createElement('li');
-            li.textContent = notification;
-            notificationsList.appendChild(li);
-        });
-    }
-}
-
-function openMerchantAddProductModal() {
-    openMerchantAdModal();
-}
-
-function openMerchantAddOfferModal() {
-    openAddOfferModal();
-}
-
-function toggleOfferStatus(offerId) {
-    const offer = offers.find(o => o.id == offerId);
-    if (!offer) return;
-    
-    offer.active = !offer.active;
-    localStorage.setItem('webaidea_offers', JSON.stringify(offers));
-    
-    // Re-apply offers
-    applyOffersToProducts();
-    renderProducts();
-    
-    // Refresh offers display
-    loadMerchantOffers();
-    
-    showNotification(`✅ تم ${offer.active ? 'تفعيل' : 'إيقاف'} العرض`, 'success');
-}
-
-// ========== Product Detail with Reviews ==========
-function showProductDetail(productId) {
-    const product = products.find(p => p.id == productId);
-    if (!product) {
-        showNotification('❌ المنتج غير موجود', 'error');
-        return;
-    }
-    
-    // Get product reviews
-    const productReviews = reviews.filter(r => r.product_id == productId);
-    const avgRating = productReviews.length > 0
-        ? (productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length).toFixed(1)
-        : 0;
-    
-    // Calculate final price with discount
-    let priceHTML = '';
-    if (product.discount && product.discount > 0) {
-        const discountAmount = (product.price * product.discount) / 100;
-        const finalPrice = product.price - discountAmount;
-        priceHTML = `
-            <div class="detail-price">
-                <span style="font-size: 1.2rem; color: #999; text-decoration: line-through; margin-left: 10px;">
-                    ${product.price} ريال
-                </span>
-                ${finalPrice.toFixed(2)} ريال
-                <span style="background: #ff4757; color: white; padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.9rem; margin-right: 10px;">
-                    خصم ${product.discount}%
-                </span>
-            </div>
-        `;
+        // إظهار أزرار التحكم حسب نوع المستخدم
+        if (isAdminLoggedIn && adminBtn) {
+            adminBtn.style.display = 'flex';
+        }
+        if (isMerchantLoggedIn && merchantBtn) {
+            merchantBtn.style.display = 'flex';
+        }
+        
+        // إرسال حدث تسجيل الدخول
+        const event = new Event('userLoggedIn');
+        document.dispatchEvent(event);
+        
     } else {
-        priceHTML = `<div class="detail-price">${product.price || 0} ريال</div>`;
-    }
-    
-    // Reviews HTML
-    let reviewsHTML = '';
-    if (productReviews.length > 0) {
-        reviewsHTML = `
-            <div class="detail-reviews" style="margin-top: 2rem;">
-                <h3><i class="fas fa-star"></i> تقييمات المنتج (${productReviews.length})</h3>
-                <div style="background: #f8f9fa; padding: 1rem; border-radius: 10px; margin-top: 1rem;">
-                    <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
-                        <div style="font-size: 2rem; font-weight: bold; color: #1a2a6c;">${avgRating}</div>
-                        <div>
-                            <div class="rating-stars" style="font-size: 1.2rem;">
-                                ${getStarRating(avgRating)}
-                            </div>
-                            <div style="color: #666; font-size: 0.9rem;">${productReviews.length} تقييم</div>
-                        </div>
-                    </div>
-                    
-                    <div style="max-height: 300px; overflow-y: auto;">
-                        ${productReviews.slice(0, 5).map(review => `
-                            <div style="border-bottom: 1px solid #eee; padding: 1rem 0;">
-                                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
-                                    <strong>${review.user_name || review.user_id}</strong>
-                                    <div class="rating-stars">
-                                        ${getStarRating(review.rating)}
-                                    </div>
-                                </div>
-                                <p style="color: #666; margin: 0;">${review.comment}</p>
-                                <div style="color: #999; font-size: 0.8rem; margin-top: 0.5rem;">
-                                    ${review.created_at.split('T')[0]}
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            </div>
-        `;
-    }
-    
-    // Add review form
-    let reviewFormHTML = '';
-    if (currentUser && !productReviews.some(r => r.user_id === currentUser.email)) {
-        reviewFormHTML = `
-            <div class="add-review" style="margin-top: 2rem;">
-                <h3><i class="fas fa-edit"></i> أضف تقييمك</h3>
-                <div style="background: #f8f9fa; padding: 1.5rem; border-radius: 10px;">
-                    <div style="margin-bottom: 1rem;">
-                        <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">تقييمك</label>
-                        <div id="reviewStars" style="display: flex; gap: 5px; direction: ltr;">
-                            ${[5,4,3,2,1].map(star => `
-                                <i class="far fa-star" data-rating="${star}" 
-                                   style="font-size: 1.5rem; color: #ffd700; cursor: pointer;"
-                                   onmouseover="hoverStar(${star})"
-                                   onclick="selectStar(${star})"></i>
-                            `).join('')}
-                        </div>
-                    </div>
-                    <div style="margin-bottom: 1rem;">
-                        <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;">تعليقك</label>
-                        <textarea id="reviewComment" rows="3" style="width: 100%; padding: 0.8rem; border: 1px solid #ddd; border-radius: 8px;" placeholder="اكتب تعليقك هنا..."></textarea>
-                    </div>
-                    <button class="btn btn-primary" onclick="submitProductReview(${productId})" style="width: 100%;">
-                        <i class="fas fa-paper-plane"></i> إرسال التقييم
-                    </button>
-                </div>
-            </div>
-        `;
-    }
-    
-    const detailBody = document.getElementById('detailBody');
-    detailBody.innerHTML = `
-        <div class="detail-header">
-            <div class="detail-image">
-                <img src="${product.image_url || 'https://via.placeholder.com/400x300?text=No+Image'}" 
-                     alt="${product.title}"
-                     onerror="this.src='https://via.placeholder.com/400x300?text=Error+Loading'">
-            </div>
-            <div class="detail-info">
-                <h2 class="detail-title">${product.title || 'بدون عنوان'}</h2>
-                
-                <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
-                    <div class="rating-stars" style="font-size: 1.2rem;">
-                        ${getStarRating(avgRating)}
-                    </div>
-                    <span style="color: #666;">(${productReviews.length} تقييم)</span>
-                </div>
-                
-                ${priceHTML}
-                
-                ${product.featured ? `
-                    <div class="featured-badge">
-                        <i class="fas fa-crown"></i> إعلان مميز
-                    </div>
-                ` : ''}
-                
-                ${product.source === 'local' ? `
-                    <div class="special-badge" style="margin-top: 10px; background: #ff9800;">
-                        <i class="fas fa-laptop-house"></i> مخزن محلياً
-                    </div>
-                ` : ''}
-                
-                <div class="detail-merchant">
-                    <i class="fas fa-user-tie"></i> 
-                    <strong>التاجر:</strong> ${product.merchant_id || 'غير معروف'}
-                </div>
-                
-                <div class="detail-contact">
-                    <i class="fas fa-phone"></i> 
-                    <strong>رقم التواصل:</strong> ${product.contact || 'غير متوفر'}
-                </div>
-                
-                <div class="detail-date">
-                    <i class="fas fa-calendar"></i> 
-                    <strong>تاريخ النشر:</strong> ${product.created_at ? product.created_at.split('T')[0] : 'غير معروف'}
-                </div>
-            </div>
-        </div>
-        
-        <div class="detail-description">
-            <h3><i class="fas fa-align-right"></i> وصف المنتج</h3>
-            <p>${product.description || 'لا يوجد وصف للمنتج'}</p>
-        </div>
-        
-        ${reviewsHTML}
-        ${reviewFormHTML}
-        
-        <div class="detail-actions">
-            <button class="btn btn-secondary" onclick="closeDetailModal()">
-                <i class="fas fa-times"></i> إغلاق
-            </button>
-            
-            <button class="btn btn-primary" onclick="toggleWishlist(${product.id})">
-                <i class="fas fa-heart"></i> ${wishlist.some(item => item.id === product.id) ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-            </button>
-            
-            ${currentUser && (currentUser.email === product.merchant_id || currentUser.type === 'admin') ? `
-                <button class="btn btn-danger" onclick="deleteProduct(${product.id})">
-                    <i class="fas fa-trash"></i> حذف المنتج
-                </button>
-            ` : ''}
-        </div>
-    `;
-    
-    document.getElementById('productDetailModal').style.display = 'flex';
-    
-    // Initialize star rating
-    window.selectedRating = 0;
-}
-
-function hoverStar(rating) {
-    const stars = document.querySelectorAll('#reviewStars i');
-    stars.forEach((star, index) => {
-        if (5 - index <= rating) {
-            star.classList.remove('far');
-            star.classList.add('fas');
-        } else {
-            star.classList.remove('fas');
-            star.classList.add('far');
+        // إعادة تعيين الواجهة
+        if (userInfo) {
+            userInfo.style.display = 'none';
         }
-    });
-}
-
-function selectStar(rating) {
-    window.selectedRating = rating;
-    const stars = document.querySelectorAll('#reviewStars i');
-    stars.forEach((star, index) => {
-        if (5 - index <= rating) {
-            star.classList.remove('far');
-            star.classList.add('fas');
-        } else {
-            star.classList.remove('fas');
-            star.classList.add('far');
+        if (loginBtn) {
+            loginBtn.style.display = 'flex';
         }
-    });
-}
-
-function submitProductReview(productId) {
-    if (!window.selectedRating || window.selectedRating === 0) {
-        showNotification('❌ يرجى اختيار تقييم', 'error');
-        return;
+        if (logoutBtn) {
+            logoutBtn.style.display = 'none';
+        }
+        if (adminBtn) {
+            adminBtn.style.display = 'none';
+        }
+        if (merchantBtn) {
+            merchantBtn.style.display = 'none';
+        }
     }
     
-    const comment = document.getElementById('reviewComment').value.trim();
-    if (!comment) {
-        showNotification('❌ يرجى كتابة تعليق', 'error');
-        return;
-    }
-    
-    submitReview(productId, window.selectedRating, comment);
-    closeDetailModal();
-    showProductDetail(productId);
+    // تحديث عدد المفضلة
+    updateWishlistCount();
 }
 
-// ========== Existing Functions (Updated) ==========
-// [All existing functions from the original code remain here]
-// Including: initializeSupabase, checkTableExists, loadProducts, renderProducts,
-// createProductCard, getSampleProducts, setupEventListeners, openAuthModal,
-// closeModal, switchAuthMode, handleAuth, updateUI, showMerchantPostButton,
-// logoutUser, showAdminPanel, showMainSite, loadAdminData, updateAdminStats,
-// loadAdminProducts, loadMerchants, loadFeaturedProducts, setupAdminEventListeners,
-// switchAdminTab, handleImageUpload, displayImagePreview, removeImage,
-// handleAdminAddProduct, resetAdminForm, resetSettings, saveSettings,
-// redirectToInstagram, toggleMenu, showNotification, addCreateTableButton,
-// createTableManually, copySQLCode, openSupabaseSQL, testDatabaseAccess
+// دالة تحديث عدد المفضلة
+function updateWishlistCount() {
+    const wishlistCount = document.getElementById('wishlistCount');
+    if (wishlistCount) {
+        if (wishlist.length > 0) {
+            wishlistCount.textContent = wishlist.length;
+            wishlistCount.style.display = 'flex';
+        } else {
+            wishlistCount.style.display = 'none';
+        }
+    }
+}
 
-// ========== Note: Due to character limits, I've included the most important new functions.
-// The existing functions from the original script.js remain unchanged and should be included.
-// They handle: authentication, admin panel, product management, Supabase integration, etc.
+// دالة تحديث زر المفضلة في المنتج
+function updateProductWishlistButton(productId) {
+    // يمكن إضافة كود لتحديث مظهر زر المفضلة
+    const isInWishlist = wishlist.find(item => item.id == productId);
+    // تحديث الأزرار في الواجهة
+}
 
-// ========== Important: Merge this new code with your existing script.js file
-// Keep all the original functions and add these new functions for:
-// 1. Wishlist system
-// 2. Rating and reviews
-// 3. Offers and discounts
-// 4. Blog system
-// 5. AI assistant
-// 6. Merchant panel with charts and reports
+// إضافة الأنماط للعلامات
+const style = document.createElement('style');
+style.textContent = `
+    .user-type-badge {
+        padding: 3px 8px;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    .user-type-badge.admin {
+        background: #7209b7;
+        color: white;
+    }
+    .user-type-badge.merchant {
+        background: #20c997;
+        color: white;
+    }
+    .user-type-badge.user {
+        background: #6c757d;
+        color: white;
+    }
+    .source-badge {
+        padding: 3px 8px;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    .source-badge.firebase {
+        background: #ff6b6b;
+        color: white;
+    }
+    .source-badge.local {
+        background: #6c757d;
+        color: white;
+    }
+    .status-badge {
+        padding: 3px 8px;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    .status-badge.active {
+        background: #28a745;
+        color: white;
+    }
+    .status-badge.inactive {
+        background: #dc3545;
+        color: white;
+    }
+    .action-btn {
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 0.8rem;
+        cursor: pointer;
+        border: none;
+        transition: all 0.3s;
+    }
+    .action-btn:hover {
+        transform: translateY(-2px);
+    }
+    .btn-approve {
+        background: #20c997;
+        color: white;
+    }
+    .btn-view {
+        background: #4361ee;
+        color: white;
+    }
+    .btn-reject {
+        background: #6c757d;
+        color: white;
+    }
+`;
+document.head.appendChild(style);
+
+console.log("✅ تم تحميل script.js بنجاح مع جميع التعديلات!");
